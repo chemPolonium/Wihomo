@@ -26,6 +26,9 @@
                         Content="登录用户时启动 Wihomo"
                         IsChecked="{x:Bind ViewModel.Settings.StartWithWindows, Mode=TwoWay}"
                         IsEnabled="{x:Bind ViewModel.Settings.CanStartWithWindows}" />
+                    <CheckBox
+                        Content="关闭窗口时最小化到托盘"
+                        IsChecked="{x:Bind ViewModel.Settings.CloseToTray, Mode=TwoWay}" />
                 </StackPanel>
             </Expander>
 

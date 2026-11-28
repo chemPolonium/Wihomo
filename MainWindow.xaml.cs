@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     private const int MinimumHeight = 620;
 
     private readonly Dictionary<string, UserControl> _views = new(StringComparer.Ordinal);
+    private readonly WindowStateService _windowStateService = new();
+    private WindowState _windowState = new();
     private bool _isExiting;
     private bool _uiDisposed;
     private bool _initialSizeApplied;
@@ -60,7 +62,9 @@ public sealed partial class MainWindow : Window
 
     private async void Root_Loaded(object sender, RoutedEventArgs e)
     {
+        _windowState = _windowStateService.Load();
         ApplyInitialSize();
+        SelectInitialPage();
         await ViewModel.InitializeAsync();
     }
 
@@ -83,8 +87,12 @@ public sealed partial class MainWindow : Window
         var maxWidth = Math.Max(320, work.Width - margin * 2);
         var maxHeight = Math.Max(240, work.Height - margin * 2);
 
-        var width = Math.Min((int)(DefaultWidth * scale), maxWidth);
-        var height = Math.Min((int)(DefaultHeight * scale), maxHeight);
+        var width = _windowState.Width > 0
+            ? Math.Min(_windowState.Width, maxWidth)
+            : Math.Min((int)(DefaultWidth * scale), maxWidth);
+        var height = _windowState.Height > 0
+            ? Math.Min(_windowState.Height, maxHeight)
+            : Math.Min((int)(DefaultHeight * scale), maxHeight);
         width = Math.Max(width, Math.Min((int)(MinimumWidth * scale), maxWidth));
         height = Math.Max(height, Math.Min((int)(MinimumHeight * scale), maxHeight));
 
@@ -95,9 +103,59 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumHeight = Math.Min((int)(MinimumHeight * scale), maxHeight);
         }
 
-        var x = work.X + Math.Max(0, (work.Width - width) / 2);
-        var y = work.Y + Math.Max(0, (work.Height - height) / 2);
+        var savedX = _windowState.X;
+        var savedY = _windowState.Y;
+        var hasSavedPosition = _windowState.Width > 0
+            && savedX >= work.X
+            && savedY >= work.Y
+            && savedX + 200 <= work.X + work.Width
+            && savedY + 100 <= work.Y + work.Height;
+
+        var x = hasSavedPosition ? savedX : work.X + Math.Max(0, (work.Width - width) / 2);
+        var y = hasSavedPosition ? savedY : work.Y + Math.Max(0, (work.Height - height) / 2);
         AppWindow.Move(new PointInt32(x, y));
+    }
+
+    private void SelectInitialPage()
+    {
+        var item = FindNavigationItem(Navigation.MenuItems, _windowState.LastPage);
+        if (item is not null)
+        {
+            Navigation.SelectedItem = item;
+        }
+    }
+
+    private static NavigationViewItem? FindNavigationItem(IEnumerable<object> items, string tag)
+    {
+        foreach (var item in items)
+        {
+            if (item is not NavigationViewItem navigationItem)
+            {
+                continue;
+            }
+
+            if (string.Equals(navigationItem.Tag as string, tag, StringComparison.Ordinal))
+            {
+                return navigationItem;
+            }
+
+            var child = FindNavigationItem(navigationItem.MenuItems, tag);
+            if (child is not null)
+            {
+                return child;
+            }
+        }
+
+        return null;
+    }
+
+    private void SaveWindowState()
+    {
+        _windowState.X = AppWindow.Position.X;
+        _windowState.Y = AppWindow.Position.Y;
+        _windowState.Width = AppWindow.Size.Width;
+        _windowState.Height = AppWindow.Size.Height;
+        _windowStateService.Save(_windowState);
     }
 
     private void ConfigureWindow()
@@ -155,6 +213,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        _windowState.LastPage = tag;
         PageHost.Content = GetView(tag);
     }
 
@@ -184,7 +243,7 @@ public sealed partial class MainWindow : Window
         return view;
     }
 
-    private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (_isExiting)
         {
@@ -192,7 +251,15 @@ public sealed partial class MainWindow : Window
         }
 
         args.Cancel = true;
-        HideToNotificationArea();
+        SaveWindowState();
+
+        if (ViewModel.Settings.CloseToTray)
+        {
+            HideToNotificationArea();
+            return;
+        }
+
+        await ExitApplicationAsync();
     }
 
     private void Escape_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -220,6 +287,7 @@ public sealed partial class MainWindow : Window
 
     private void HideToNotificationArea()
     {
+        SaveWindowState();
         AppWindow.Hide();
     }
 
@@ -267,6 +335,7 @@ public sealed partial class MainWindow : Window
         }
 
         _isExiting = true;
+        SaveWindowState();
         DisposeUi();
         Close();
     }

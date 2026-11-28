@@ -107,7 +107,7 @@
 
                 <ListView
                     Grid.Row="1"
-                    IsItemClickEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}"
+                    IsItemClickEnabled="{x:Bind ViewModel.CanSelectProxyMembers, Mode=OneWay}"
                     ItemClick="MemberList_ItemClick"
                     ItemsSource="{x:Bind ViewModel.ProxyGroups.SelectedGroup.Members, Mode=OneWay}"
                     SelectedItem="{x:Bind ViewModel.ProxyGroups.SelectedMember, Mode=TwoWay}">

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -28,13 +29,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly WindowsStartupService _windowsStartupService;
     private readonly MihomoTelemetry _telemetry;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMihomoConfigValidator _configValidator;
     private readonly Dictionary<string, string> _delayResults = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private readonly SemaphoreSlim _subscriptionUpdateGate = new(1, 1);
 
     private AppSettings _settings = new();
 
     private CancellationTokenSource? _fallbackCancellation;
     private CancellationTokenSource? _preferenceSaveCancellation;
+    private CancellationTokenSource? _subscriptionUpdateCancellation;
     private ConnectionsFrame? _previousPoll;
     private DateTimeOffset _previousPollAt;
     private bool _pushHealthy;
@@ -51,9 +55,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanSave => HasUnsavedChanges && !IsSaving;
 
+    public bool CanSelectProxyMembers => IsCoreRunning && ProxyGroups.CanSelectMembers;
+
     partial void OnHasUnsavedChangesChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+
+    partial void OnIsCoreRunningChanged(bool value) => OnPropertyChanged(nameof(CanSelectProxyMembers));
 
     public MainViewModel(IUiDispatcher dispatcher)
         : this(new SettingsService(), new MihomoConfigBuilder(), new SubscriptionConfigComposer(),
@@ -72,7 +80,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SystemProxyService systemProxyService,
         WindowsStartupService windowsStartupService,
         MihomoTelemetry telemetry,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMihomoConfigValidator? configValidator = null)
     {
         _settingsService = settingsService;
         _configBuilder = configBuilder;
@@ -84,6 +93,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _windowsStartupService = windowsStartupService;
         _telemetry = telemetry;
         _dispatcher = dispatcher;
+        _configValidator = configValidator ?? new MihomoConfigValidator();
 
         Settings = new SettingsViewModel();
         Telemetry = new TelemetryViewModel();
@@ -93,6 +103,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Logs = new LogsViewModel();
 
         _processManager.OutputReceived += line => _dispatcher.Post(() => Logs.Append(line));
+        _processManager.Exited += exitCode => _dispatcher.Post(() => HandleUnexpectedCoreExit(exitCode));
+        ProxyGroups.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ProxyGroupsViewModel.CanSelectMembers))
+            {
+                OnPropertyChanged(nameof(CanSelectProxyMembers));
+            }
+        };
         _telemetry.TrafficReceived += frame => _dispatcher.Post(() => Telemetry.Update(frame));
         _telemetry.ConnectionsReceived += frame => _dispatcher.Post(() => Telemetry.Update(frame));
         _telemetry.LogReceived += (_, frame) => _dispatcher.Post(() => Logs.Append(frame.Payload));
@@ -149,6 +167,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _initialized = true;
+        _subscriptionUpdateCancellation = new CancellationTokenSource();
+        _ = SubscriptionUpdateLoopAsync(_subscriptionUpdateCancellation.Token);
     }
 
     /// <summary>托盘与窗口共享同一份状态文本，避免同一个概念散落在三处写入。</summary>
@@ -221,6 +241,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsCoreRunning = false;
     }
 
+    private void HandleUnexpectedCoreExit(int? exitCode)
+    {
+        if (!IsCoreRunning)
+        {
+            return;
+        }
+
+        Logs.Append(exitCode is { } code
+            ? $"mihomo 内核异常退出，退出代码: {code}"
+            : "mihomo 内核异常退出。");
+
+        StopFallbackPolling();
+        _telemetry.Stop();
+
+        if (_systemProxyEngaged)
+        {
+            try
+            {
+                _systemProxyService.Disable();
+            }
+            catch (Exception ex)
+            {
+                Logs.Append($"恢复系统代理失败: {ex.Message}");
+            }
+            finally
+            {
+                _systemProxyEngaged = false;
+            }
+        }
+
+        IsCoreRunning = false;
+        SetStatus("已异常退出");
+        Telemetry.VersionText = "内核版本: -";
+        Telemetry.ShowCoreStopped();
+        Rules.ShowCoreStopped();
+        LoadCachedProxyGroups();
+        RefreshRuntimeIndicators();
+        Message = "内核异常退出，请重新启动内核。";
+    }
+
     private async Task StartInternalAsync(HashSet<string>? localProviders)
     {
         if (_processManager.IsRunning)
@@ -234,7 +294,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         EnsureBundledGeoDataFiles(_settings.Core.WorkingDirectory);
-        var configPath = WriteMihomoConfigFile(_settings, localProviders);
+        var configPath = await WriteMihomoConfigFileAsync(_settings, localProviders);
         _processManager.Start(_settings.Core.CoreExecutablePath, _settings.Core.WorkingDirectory, configPath);
         ConfigureApiClient();
 
@@ -287,7 +347,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (_settings.Core.EnableSystemProxy)
         {
-            _systemProxyService.Enable("127.0.0.1", _settings.Core.MixedPort);
+            _systemProxyService.Enable("127.0.0.1", _settings.Core.MixedPort, _settings.Core.BypassLocalNetworks);
             _systemProxyEngaged = true;
             Logs.Append($"系统代理已启用: 127.0.0.1:{_settings.Core.MixedPort}");
         }
@@ -435,6 +495,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var candidate = CloneSettings();
             Settings.ApplyTo(candidate);
             candidate.Subscriptions = Subscriptions.Items.Select(x => CloneSubscription(x.Item)).ToList();
+            ValidateChangedPorts(previous, candidate);
+
+            var configPath = Path.Combine(candidate.Core.WorkingDirectory, "config.yaml");
+            var needsConfig = HasConfigChanges(previous, candidate) || !File.Exists(configPath);
+            string? configContent = null;
+            if (needsConfig)
+            {
+                try
+                {
+                    configContent = await BuildValidatedConfigContentAsync(candidate);
+                }
+                catch (Exception ex)
+                {
+                    Logs.Append($"配置校验失败: {ex.Message}");
+                    Message = $"配置校验失败，设置未保存：{ex.Message}";
+                    return;
+                }
+            }
 
             var startupEnabled = await _windowsStartupService.SetEnabledAsync(candidate.StartWithWindows);
             var startupBlocked = candidate.StartWithWindows && !startupEnabled;
@@ -456,16 +534,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string applied;
             try
             {
-                var configPath = Path.Combine(candidate.Core.WorkingDirectory, "config.yaml");
-                var needsConfig = HasConfigChanges(previous, candidate) || !File.Exists(configPath);
-
                 if (!needsConfig)
                 {
                     applied = "设置已保存。";
                 }
                 else
                 {
-                    configPath = WriteMihomoConfigFile(candidate);
+                    configPath = await WriteMihomoConfigFileAsync(candidate, content: configContent);
                     applied = _processManager.IsRunning
                         ? $"设置已保存，{await ApplyToRunningCoreAsync(previous, candidate, configPath)}"
                         : "设置已保存，并已生成 mihomo 配置文件。";
@@ -611,8 +686,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return previous.StatsRefreshSeconds != next.StatsRefreshSeconds
             || previous.StartCoreOnProgramStart != next.StartCoreOnProgramStart
             || previous.StartWithWindows != next.StartWithWindows
+            || previous.CloseToTray != next.CloseToTray
             || !string.Equals(previous.ProxyTest.Url, next.ProxyTest.Url, StringComparison.Ordinal)
             || previous.ProxyTest.TimeoutMilliseconds != next.ProxyTest.TimeoutMilliseconds;
+    }
+
+    private static void ValidateChangedPorts(AppSettings previous, AppSettings next)
+    {
+        var occupied = IPGlobalProperties.GetIPGlobalProperties()
+            .GetActiveTcpListeners()
+            .Select(x => x.Port)
+            .ToHashSet();
+        var ports = new (string Name, int Previous, int Next)[]
+        {
+            ("External Controller Port", previous.Core.ExternalControllerPort, next.Core.ExternalControllerPort),
+            ("Mixed Port", previous.Core.MixedPort, next.Core.MixedPort),
+            ("SOCKS Port", previous.Core.SocksPort, next.Core.SocksPort),
+            ("HTTP Port", previous.Core.HttpPort, next.Core.HttpPort),
+        };
+
+        foreach (var port in ports)
+        {
+            if (port.Next != port.Previous && occupied.Contains(port.Next))
+            {
+                throw new InvalidOperationException($"{port.Name} {port.Next} 已被其他程序占用。");
+            }
+        }
     }
 
     private static bool HasConfigChanges(AppSettings previous, AppSettings next)
@@ -724,7 +823,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (needsEnable)
             {
-                _systemProxyService.Enable("127.0.0.1", next.MixedPort);
+                _systemProxyService.Enable("127.0.0.1", next.MixedPort, next.BypassLocalNetworks);
                 _systemProxyEngaged = true;
                 Logs.Append($"系统代理已启用: 127.0.0.1:{next.MixedPort}");
             }
@@ -757,7 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AppSettings next,
         HashSet<string>? localProviders = null)
     {
-        var configPath = WriteMihomoConfigFile(next, localProviders);
+        var configPath = await WriteMihomoConfigFileAsync(next, localProviders);
         return _processManager.IsRunning
             ? await ApplyToRunningCoreAsync(previous, next, configPath)
             : "已生成 mihomo 配置文件。";
@@ -782,6 +881,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatsRefreshSeconds = _settings.StatsRefreshSeconds,
             StartCoreOnProgramStart = _settings.StartCoreOnProgramStart,
             StartWithWindows = _settings.StartWithWindows,
+            CloseToTray = _settings.CloseToTray,
             GeoDataMode = _settings.GeoDataMode,
             GeoAutoUpdate = _settings.GeoAutoUpdate,
             GeoUpdateIntervalHours = _settings.GeoUpdateIntervalHours,
@@ -812,6 +912,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DownloadBytes = item.DownloadBytes,
         TotalBytes = item.TotalBytes,
         ExpireAt = item.ExpireAt,
+        LastUpdatedAt = item.LastUpdatedAt,
+        LastAttemptAt = item.LastAttemptAt,
+        LastUpdateError = item.LastUpdateError,
     };
 
     private static GeoxUrlSettings CloneGeoxUrls(GeoxUrlSettings geox) => new()
@@ -843,14 +946,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         FallbackFilterIpCidr = [.. dns.FallbackFilterIpCidr],
     };
 
-    private string WriteMihomoConfigFile(AppSettings settings, HashSet<string>? localProviders = null)
+    private async Task<string> BuildValidatedConfigContentAsync(
+        AppSettings settings,
+        HashSet<string>? localProviders = null,
+        CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(settings.Core.WorkingDirectory);
+        EnsureBundledGeoDataFiles(settings.Core.WorkingDirectory);
+        var content = BuildEffectiveConfig(settings, localProviders);
+        var tempPath = Path.Combine(
+            settings.Core.WorkingDirectory,
+            $".config.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, content, new UTF8Encoding(false), cancellationToken);
+            await _configValidator.ValidateAsync(
+                settings.Core.CoreExecutablePath,
+                settings.Core.WorkingDirectory,
+                tempPath,
+                cancellationToken);
+            return content;
+        }
+        finally
+        {
+            TryDelete(tempPath);
+        }
+    }
+
+    private async Task<string> WriteMihomoConfigFileAsync(
+        AppSettings settings,
+        HashSet<string>? localProviders = null,
+        CancellationToken cancellationToken = default,
+        string? content = null)
+    {
+        content ??= await BuildValidatedConfigContentAsync(settings, localProviders, cancellationToken);
         var path = Path.Combine(settings.Core.WorkingDirectory, "config.yaml");
         var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(tempPath, BuildEffectiveConfig(settings, localProviders), new UTF8Encoding(false));
+            await File.WriteAllTextAsync(tempPath, content, new UTF8Encoding(false), cancellationToken);
             File.Move(tempPath, path, overwrite: true);
         }
         finally
@@ -889,7 +1023,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---------------------------------------------------------------- 订阅
 
     [RelayCommand]
-    private Task AddOrUpdateSubscriptionAsync() => RunSafelyAsync(AddOrUpdateSubscriptionAsyncInternal);
+    private Task AddOrUpdateSubscriptionAsync() => RunSafelyAsync(() => WithSubscriptionGateAsync(AddOrUpdateSubscriptionAsyncInternal));
 
     private async Task AddOrUpdateSubscriptionAsyncInternal()
     {
@@ -947,7 +1081,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task RemoveSubscriptionAsync() => RunSafelyAsync(RemoveSubscriptionAsyncInternal);
+    private Task RemoveSubscriptionAsync() => RunSafelyAsync(() => WithSubscriptionGateAsync(RemoveSubscriptionAsyncInternal));
 
     private async Task RemoveSubscriptionAsyncInternal()
     {
@@ -1000,7 +1134,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task ActivateSubscriptionAsync() => RunSafelyAsync(ActivateSubscriptionAsyncInternal);
+    private Task ActivateSubscriptionAsync() => RunSafelyAsync(() => WithSubscriptionGateAsync(ActivateSubscriptionAsyncInternal));
 
     private async Task ActivateSubscriptionAsyncInternal()
     {
@@ -1031,40 +1165,237 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Message = $"已激活订阅: {selected.Name}，{applied}";
     }
 
+    private async Task WithSubscriptionGateAsync(Func<Task> action)
+    {
+        await _subscriptionUpdateGate.WaitAsync();
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _subscriptionUpdateGate.Release();
+        }
+    }
+
+    private async Task TryWithSubscriptionGateAsync(Func<Task> action)
+    {
+        if (!await _subscriptionUpdateGate.WaitAsync(0))
+        {
+            return;
+        }
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _subscriptionUpdateGate.Release();
+        }
+    }
+
+    private async Task SubscriptionUpdateLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            _dispatcher.Post(() => _ = UpdateDueSubscriptionsAsync(cancellationToken));
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(60), cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task UpdateDueSubscriptionsAsync(CancellationToken cancellationToken)
+    {
+        if (!_initialized || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var due = _settings.Subscriptions
+            .Where(x => IsSubscriptionDue(x, now))
+            .ToList();
+        if (due.Count == 0)
+        {
+            return;
+        }
+
+        await TryWithSubscriptionGateAsync(async () =>
+        {
+            foreach (var subscription in due)
+            {
+                if (cancellationToken.IsCancellationRequested || IsSaving)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await UpdateSubscriptionAsync(subscription, "已自动更新");
+                }
+                catch (Exception ex)
+                {
+                    subscription.LastAttemptAt = DateTimeOffset.UtcNow;
+                    subscription.LastUpdateError = SanitizeError(ex, subscription.Url);
+                    Subscriptions.RefreshCells();
+                    Logs.Append($"{subscription.Name} 自动更新失败: {subscription.LastUpdateError}");
+                    await PersistSettingsAsync(_settings);
+                }
+            }
+        });
+    }
+
+    public static bool IsSubscriptionDue(SubscriptionItem subscription, DateTimeOffset now)
+    {
+        if (!subscription.Enabled || string.IsNullOrWhiteSpace(subscription.Url))
+        {
+            return false;
+        }
+
+        var interval = TimeSpan.FromSeconds(Math.Max(subscription.IntervalSeconds, 300));
+        var last = subscription.LastAttemptAt ?? subscription.LastUpdatedAt;
+        return last is null || now - last.Value >= interval;
+    }
+
+    [RelayCommand]
+    private Task RefreshSelectedSubscriptionAsync() =>
+        RunSafelyAsync(() => WithSubscriptionGateAsync(RefreshSelectedSubscriptionAsyncInternal));
+
+    private async Task RefreshSelectedSubscriptionAsyncInternal()
+    {
+        var selected = Subscriptions.SelectedSubscription
+            ?? throw new InvalidOperationException("请先选择订阅。");
+
+        await UpdateSubscriptionAsync(selected.Item, "已更新");
+    }
+
+    private async Task UpdateSubscriptionAsync(SubscriptionItem subscription, string resultText)
+    {
+        var previous = CloneSettings();
+        await DownloadAndSaveSubscriptionAsync(subscription);
+
+        if (!subscription.Enabled)
+        {
+            Message = $"{subscription.Name} {resultText}。";
+            return;
+        }
+
+        File.Copy(
+            GetSubscriptionFilePath(subscription.Name),
+            GetActiveSubscriptionPath(_settings),
+            overwrite: true);
+
+        var applied = await ApplyCurrentConfigurationAsync(previous, _settings);
+        Message = $"{subscription.Name} {resultText}，{applied}";
+    }
+
+    private static string SanitizeError(Exception exception, string url)
+    {
+        var message = exception.Message;
+        return string.IsNullOrWhiteSpace(url)
+            ? message
+            : message.Replace(url, RedactUrl(url), StringComparison.Ordinal);
+    }
+
+    private static string RedactUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return "无效订阅 URL";
+        }
+
+        var host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+        return $"{uri.Scheme}://{host}/…";
+    }
+
     private async Task DownloadAndSaveSubscriptionAsync(SubscriptionItem subscription)
     {
         var downloadPath = GetSubscriptionFilePath(subscription.Name);
         Directory.CreateDirectory(Path.GetDirectoryName(downloadPath)!);
+        var attemptAt = DateTimeOffset.UtcNow;
 
-        Logs.Append($"正在下载订阅文件: {subscription.Url}");
-        var download = await _apiClient.DownloadSubscriptionAsync(subscription.Url);
-        var convertResult = _formatConverter.Convert(download.Content);
-
-        switch (convertResult.Format)
+        try
         {
-            case SubscriptionFormat.Yaml:
-                Logs.Append("订阅格式: YAML");
-                break;
-            case SubscriptionFormat.ConvertedFromUris:
-                Logs.Append("订阅格式: 已从代理 URI 转换为 YAML 配置");
-                break;
-            default:
-                Logs.Append("错误: 无法识别订阅格式，内容既不是 YAML 也不是已知的代理 URI 格式");
-                throw new InvalidOperationException(
-                    "无法解析订阅内容。支持的格式: YAML 配置、Base64 编码的 YAML、代理 URI (anytls/ss/trojan/vless 等)。" +
-                    "请检查订阅 URL 是否正确。");
+            Logs.Append($"正在下载订阅文件: {RedactUrl(subscription.Url)}");
+            var download = await _apiClient.DownloadSubscriptionAsync(subscription.Url);
+            var convertResult = _formatConverter.Convert(download.Content);
+
+            switch (convertResult.Format)
+            {
+                case SubscriptionFormat.Yaml:
+                    Logs.Append("订阅格式: YAML");
+                    break;
+                case SubscriptionFormat.ConvertedFromUris:
+                    Logs.Append("订阅格式: 已从代理 URI 转换为 YAML 配置");
+                    break;
+                default:
+                    Logs.Append("错误: 无法识别订阅格式，内容既不是 YAML 也不是已知的代理 URI 格式");
+                    throw new InvalidOperationException(
+                        "无法解析订阅内容。支持的格式: YAML 配置、Base64 编码的 YAML、代理 URI (anytls/ss/trojan/vless 等)。" +
+                        "请检查订阅 URL 是否正确。");
+            }
+
+            File.WriteAllText(downloadPath, convertResult.Content, new UTF8Encoding(false));
+            Logs.Append($"已保存订阅文件: {downloadPath}");
+
+            SubscriptionUsage.Apply(subscription, download.UserInfo);
+            subscription.LastAttemptAt = attemptAt;
+            subscription.LastUpdatedAt = attemptAt;
+            subscription.LastUpdateError = string.Empty;
+            _settings.SubscriptionRules = SubscriptionParser.Parse(convertResult.Content).Rules;
+            Rules.SetSubscriptionRules(_settings.SubscriptionRules);
+
+            await PersistSettingsAsync(_settings);
+            Subscriptions.RefreshCells();
         }
-
-        File.WriteAllText(downloadPath, convertResult.Content, new UTF8Encoding(false));
-        Logs.Append($"已保存订阅文件: {downloadPath}");
-
-        SubscriptionUsage.Apply(subscription, download.UserInfo);
-        Subscriptions.RefreshCells();
-        _settings.SubscriptionRules = SubscriptionParser.Parse(convertResult.Content).Rules;
-        Rules.SetSubscriptionRules(_settings.SubscriptionRules);
+        catch (Exception ex)
+        {
+            subscription.LastAttemptAt = attemptAt;
+            subscription.LastUpdateError = SanitizeError(ex, subscription.Url);
+            Subscriptions.RefreshCells();
+            await PersistSettingsAsync(_settings);
+            throw;
+        }
     }
 
     // ---------------------------------------------------------------- 代理组
+
+    [RelayCommand]
+    private Task CloseConnectionAsync() => RunSafelyAsync(CloseConnectionAsyncInternal);
+
+    private async Task CloseConnectionAsyncInternal()
+    {
+        EnsureCoreRunning();
+        var connection = Telemetry.SelectedConnection
+            ?? throw new InvalidOperationException("请先选择要关闭的连接。");
+        if (connection.IsPlaceholder)
+        {
+            throw new InvalidOperationException("当前没有可关闭的连接。");
+        }
+
+        ConfigureApiClient();
+        await _apiClient.CloseConnectionAsync(connection.Id);
+        Telemetry.RemoveConnection(connection);
+        Logs.Append($"已关闭连接: {connection.Destination}");
+        Message = "连接已关闭。";
+    }
 
     [RelayCommand]
     private Task RefreshProxyGroupsAsync() => RunSafelyAsync(RefreshProxyGroupsCoreAsync);
@@ -1105,6 +1436,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         EnsureCoreRunning();
         var group = ProxyGroups.SelectedGroup ?? throw new InvalidOperationException("请先选择代理组。");
+        if (!string.Equals(group.Type, "select", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         var proxyName = member?.NodeName;
 
         if (string.IsNullOrWhiteSpace(proxyName))
@@ -1598,6 +1934,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _preferenceSaveCancellation?.Cancel();
         _preferenceSaveCancellation?.Dispose();
+        _subscriptionUpdateCancellation?.Cancel();
+        _subscriptionUpdateCancellation?.Dispose();
         StopFallbackPolling();
         _telemetry.Dispose();
         _apiClient.Dispose();

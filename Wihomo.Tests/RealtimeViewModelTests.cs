@@ -257,6 +257,25 @@ public class ProxyGroupsViewModelTests
         Assert.Equal("当前选择: -", vm.CurrentSelectionText);
     }
 
+    [Fact]
+    public void 只有select组允许手动切换成员()
+    {
+        var vm = new ProxyGroupsViewModel();
+        vm.Replace(
+            [
+                new ProxyGroupInfo { Name = "AUTO", Type = "url-test", Current = "n1", Options = ["n1"] },
+                new ProxyGroupInfo { Name = "PROXY", Type = "select", Current = "n2", Options = ["n2"] },
+            ],
+            _ => "未测试",
+            showCurrentInHeader: true);
+
+        vm.SelectedGroup = vm.Groups[0];
+        Assert.False(vm.CanSelectMembers);
+
+        vm.SelectedGroup = vm.Groups[1];
+        Assert.True(vm.CanSelectMembers);
+    }
+
     private static ProxyGroupInfo Group(string name, string current = "", params string[] options) => new()
     {
         Name = name,
@@ -382,6 +401,19 @@ public class RulesAndLogsViewModelTests
 
         vm.ShowCoreStopped();
         Assert.Equal(["内核未运行"], vm.ActiveRules);
+    }
+
+    [Fact]
+    public void 规则搜索只保留匹配项()
+    {
+        var vm = new RulesViewModel();
+        vm.SetSubscriptionRules(["GEOSITE,cn,DIRECT", "MATCH,PROXY"]);
+        vm.SetActiveRules(["DOMAIN,a.com,PROXY", "MATCH,PROXY"]);
+
+        vm.SearchText = "proxy";
+
+        Assert.Equal(["MATCH,PROXY"], vm.FilteredSubscriptionRules);
+        Assert.Equal(["DOMAIN,a.com,PROXY", "MATCH,PROXY"], vm.FilteredActiveRules);
     }
 
     [Fact]

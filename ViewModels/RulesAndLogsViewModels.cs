@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.Collections.ObjectModel;
 
 namespace Wihomo.ViewModels;
@@ -5,11 +6,19 @@ namespace Wihomo.ViewModels;
 /// <summary>
 /// 规则页的两个列表。沿用「把提示当作列表项」的现有呈现方式，避免为占位文本改动布局。
 /// </summary>
-public sealed class RulesViewModel
+public sealed partial class RulesViewModel : ObservableObject
 {
     public ObservableCollection<string> SubscriptionRules { get; } = [];
 
     public ObservableCollection<string> ActiveRules { get; } = [];
+
+    public ObservableCollection<string> FilteredSubscriptionRules { get; } = [];
+
+    public ObservableCollection<string> FilteredActiveRules { get; } = [];
+
+    [ObservableProperty] private string _searchText = string.Empty;
+
+    partial void OnSearchTextChanged(string value) => RefreshFilters();
 
     public void SetSubscriptionRules(IEnumerable<string> rules)
     {
@@ -31,12 +40,34 @@ public sealed class RulesViewModel
         Replace(ActiveRules, ["内核未运行"]);
     }
 
-    private static void Replace(ObservableCollection<string> target, IEnumerable<string> items)
+    private void Replace(ObservableCollection<string> target, IEnumerable<string> items)
     {
         target.Clear();
         foreach (var item in items)
         {
             target.Add(item);
+        }
+
+        RefreshFilters();
+    }
+
+    private void RefreshFilters()
+    {
+        FillFiltered(FilteredSubscriptionRules, SubscriptionRules);
+        FillFiltered(FilteredActiveRules, ActiveRules);
+    }
+
+    private void FillFiltered(ObservableCollection<string> target, IEnumerable<string> source)
+    {
+        var query = SearchText.Trim();
+        target.Clear();
+        foreach (var item in source)
+        {
+            if (string.IsNullOrWhiteSpace(query)
+                || item.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                target.Add(item);
+            }
         }
     }
 }

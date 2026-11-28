@@ -10,7 +10,9 @@ public sealed class SystemProxyService
     private const int InternetOptionSettingsChanged = 39;
     private const int InternetOptionRefresh = 37;
 
-    public void Enable(string host, int port)
+    private ProxySnapshot? _previous;
+
+    public void Enable(string host, int port, bool bypassLocalNetworks = false)
     {
         if (string.IsNullOrWhiteSpace(host))
         {
@@ -24,8 +26,11 @@ public sealed class SystemProxyService
 
         using var key = Registry.CurrentUser.OpenSubKey(InternetSettingsPath, writable: true)
             ?? throw new InvalidOperationException("无法打开 Windows Internet Settings 注册表。");
+
+        _previous ??= ProxySnapshot.Capture(key);
         key.SetValue("ProxyEnable", 1, RegistryValueKind.DWord);
         key.SetValue("ProxyServer", $"{host}:{port}", RegistryValueKind.String);
+        key.SetValue("ProxyOverride", BuildProxyOverride(_previous.ProxyOverride, bypassLocalNetworks), RegistryValueKind.String);
         key.DeleteValue("AutoConfigURL", throwOnMissingValue: false);
         RefreshSystemProxy();
     }
@@ -34,8 +39,94 @@ public sealed class SystemProxyService
     {
         using var key = Registry.CurrentUser.OpenSubKey(InternetSettingsPath, writable: true)
             ?? throw new InvalidOperationException("无法打开 Windows Internet Settings 注册表。");
-        key.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
+
+        if (_previous is not null)
+        {
+            _previous.Restore(key);
+            _previous = null;
+        }
+
         RefreshSystemProxy();
+    }
+
+    internal static string BuildProxyOverride(string? existing, bool bypassLocalNetworks)
+    {
+        var values = new List<string>();
+        if (!string.IsNullOrWhiteSpace(existing))
+        {
+            values.AddRange(existing
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        if (bypassLocalNetworks)
+        {
+            values.AddRange([
+                "<local>",
+                "localhost",
+                "127.*",
+                "10.*",
+                "192.168.*",
+                "172.16.*",
+                "172.17.*",
+                "172.18.*",
+                "172.19.*",
+                "172.20.*",
+                "172.21.*",
+                "172.22.*",
+                "172.23.*",
+                "172.24.*",
+                "172.25.*",
+                "172.26.*",
+                "172.27.*",
+                "172.28.*",
+                "172.29.*",
+                "172.30.*",
+                "172.31.*",
+                "*.local",
+                "*.lan",
+                "*.home.arpa",
+            ]);
+        }
+
+        if (values.Count == 0)
+        {
+            values.Add("<local>");
+        }
+
+        return string.Join(';', values.Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private sealed record ProxySnapshot(
+        int? ProxyEnable,
+        string? ProxyServer,
+        string? ProxyOverride,
+        string? AutoConfigUrl)
+    {
+        public static ProxySnapshot Capture(RegistryKey key) => new(
+            key.GetValue("ProxyEnable") as int?,
+            key.GetValue("ProxyServer") as string,
+            key.GetValue("ProxyOverride") as string,
+            key.GetValue("AutoConfigURL") as string);
+
+        public void Restore(RegistryKey key)
+        {
+            RestoreValue(key, "ProxyEnable", ProxyEnable, RegistryValueKind.DWord);
+            RestoreValue(key, "ProxyServer", ProxyServer, RegistryValueKind.String);
+            RestoreValue(key, "ProxyOverride", ProxyOverride, RegistryValueKind.String);
+            RestoreValue(key, "AutoConfigURL", AutoConfigUrl, RegistryValueKind.String);
+        }
+
+        private static void RestoreValue(RegistryKey key, string name, object? value, RegistryValueKind kind)
+        {
+            if (value is null)
+            {
+                key.DeleteValue(name, throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue(name, value, kind);
+            }
+        }
     }
 
     private static void RefreshSystemProxy()

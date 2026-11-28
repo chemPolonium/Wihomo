@@ -10,4 +10,7 @@ public sealed class SubscriptionItem
     public long DownloadBytes { get; set; }
     public long TotalBytes { get; set; }
     public DateTimeOffset? ExpireAt { get; set; }
+    public DateTimeOffset? LastUpdatedAt { get; set; }
+    public DateTimeOffset? LastAttemptAt { get; set; }
+    public string LastUpdateError { get; set; } = string.Empty;
 }

@@ -10,6 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -32,9 +33,39 @@
                 Click="CopyLogs_Click" />
         </CommandBar>
 
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="LogSearchBox"
+                Width="260"
+                HorizontalAlignment="Left"
+                PlaceholderText="搜索日志"
+                TextChanged="LogSearchBox_TextChanged" />
+            <ComboBox
+                x:Name="LogLevelFilter"
+                Grid.Column="1"
+                Header="级别"
+                SelectedIndex="0"
+                SelectionChanged="LogLevelFilter_SelectionChanged">
+                <ComboBoxItem Content="全部" />
+                <ComboBoxItem Content="信息" />
+                <ComboBoxItem Content="警告" />
+                <ComboBoxItem Content="错误" />
+            </ComboBox>
+            <CheckBox
+                x:Name="PauseScrollCheckBox"
+                Grid.Column="2"
+                VerticalAlignment="Bottom"
+                Content="暂停滚动" />
+        </Grid>
+
         <ListView
             x:Name="LogsList"
-            Grid.Row="2"
+            Grid.Row="3"
             ScrollViewer.HorizontalScrollBarVisibility="Auto"
             ScrollViewer.HorizontalScrollMode="Enabled"
             ScrollViewer.VerticalScrollBarVisibility="Auto">

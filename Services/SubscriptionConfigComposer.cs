@@ -46,7 +46,6 @@ public sealed class SubscriptionConfigComposer
     public string Compose(string subscriptionContent, AppSettings settings)
     {
         var root = LoadRoot(subscriptionContent);
-        SetSkipCertVerifyForAllProxies(root);
         ApplyYamlOverride(root, settings.RuleOverrides);
         var stream = new YamlStream(new YamlDocument(root));
 
@@ -233,20 +232,6 @@ public sealed class SubscriptionConfigComposer
         if (keyNode is null)
         {
             root.Children[new YamlScalarNode("rules")] = rules;
-        }
-    }
-
-    private static void SetSkipCertVerifyForAllProxies(YamlMappingNode root)
-    {
-        if (!root.Children.TryGetValue(new YamlScalarNode("proxies"), out var proxiesNode)
-            || proxiesNode is not YamlSequenceNode proxies)
-        {
-            return;
-        }
-
-        foreach (var proxyNode in proxies.Children.OfType<YamlMappingNode>())
-        {
-            SetScalar(proxyNode, "skip-cert-verify", "true");
         }
     }
 

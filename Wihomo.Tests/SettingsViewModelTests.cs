@@ -180,6 +180,34 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void 端口重复或越界时拒绝保存()
+    {
+        var settings = NewPopulatedSettings();
+        var vm = new SettingsViewModel();
+        vm.LoadFrom(settings);
+
+        vm.MixedPortText = vm.ControllerPortText;
+        Assert.Throws<InvalidOperationException>(() => vm.ApplyTo(settings));
+
+        vm.MixedPortText = "70000";
+        Assert.Throws<InvalidOperationException>(() => vm.ApplyTo(settings));
+    }
+
+    [Fact]
+    public void 非回环控制器地址不能使用空Secret()
+    {
+        var settings = NewPopulatedSettings();
+        var vm = new SettingsViewModel();
+        vm.LoadFrom(settings);
+
+        vm.ControllerHost = "0.0.0.0";
+        vm.Secret = string.Empty;
+
+        var error = Assert.Throws<InvalidOperationException>(() => vm.ApplyTo(settings));
+        Assert.Contains("Secret", error.Message);
+    }
+
+    [Fact]
     public void 测速设置写回ProxyTest字段()
     {
         var settings = NewPopulatedSettings();

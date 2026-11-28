@@ -235,6 +235,14 @@ public sealed class MihomoApiClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task CloseConnectionAsync(string connectionId, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync(
+            $"connections/{Uri.EscapeDataString(connectionId)}",
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<int?> TestProxyDelayAsync(
         string proxyName,
         string url,
@@ -248,8 +256,7 @@ public sealed class MihomoApiClient : IDisposable
     }
 
     public async Task<List<string>> GetTestableProxyNamesAsync(CancellationToken cancellationToken = default)
-    {
-        using var stream = await _httpClient.GetStreamAsync("proxies", cancellationToken);
+    {        using var stream = await _httpClient.GetStreamAsync("proxies", cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         if (!document.RootElement.TryGetProperty("proxies", out var proxiesElement)

@@ -13,6 +13,7 @@ public sealed class AppSettings
     public int StatsRefreshSeconds { get; set; } = 2;
     public bool StartCoreOnProgramStart { get; set; }
     public bool StartWithWindows { get; set; }
+    public bool CloseToTray { get; set; } = true;
     public bool GeoDataMode { get; set; }
     public bool GeoAutoUpdate { get; set; } = true;
     public int GeoUpdateIntervalHours { get; set; } = 24;

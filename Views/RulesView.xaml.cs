@@ -26,6 +26,7 @@ public sealed partial class RulesView : UserControl
         RulesPanel.Visibility = showOverrides ? Visibility.Collapsed : Visibility.Visible;
         OverridesPanel.Visibility = showOverrides ? Visibility.Visible : Visibility.Collapsed;
         RefreshRulesButton.Visibility = showOverrides ? Visibility.Collapsed : Visibility.Visible;
+        RulesSearchBox.Visibility = showOverrides ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // WinUI TextBox 没有 AcceptsTab：手动插入制表符，保持 YAML 编辑体验。

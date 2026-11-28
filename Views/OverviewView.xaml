@@ -39,6 +39,19 @@
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind AppVersionText}" />
                 </Grid>
             </Expander>
+            <Expander
+                Header="当前状态"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                IsExpanded="True">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Bind ViewModel.ProxyGroups.SelectedGroupStatusText, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.ProxyGroups.CurrentSelectionText, Mode=OneWay}" />
+                    <TextBlock
+                        Text="{x:Bind ViewModel.Subscriptions.ActiveSubscriptionSummary, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

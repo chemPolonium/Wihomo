@@ -28,6 +28,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [
         nameof(StartWithWindows),
         nameof(StartCoreOnProgramStart),
+        nameof(CloseToTray),
         nameof(StatsRefreshText),
         nameof(ProxyTestUrl),
         nameof(ProxyTestTimeoutText),
@@ -57,6 +58,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _bypassLocalNetworks;
     [ObservableProperty] private bool _startCoreOnProgramStart;
     [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _closeToTray = true;
     [ObservableProperty] private bool _enableDns;
     [ObservableProperty] private string _dnsListen = string.Empty;
     [ObservableProperty] private LabeledOption _selectedDnsEnhancedMode;
@@ -121,6 +123,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             BypassLocalNetworks = settings.Core.BypassLocalNetworks;
             StartCoreOnProgramStart = settings.StartCoreOnProgramStart;
             StartWithWindows = settings.StartWithWindows;
+            CloseToTray = settings.CloseToTray;
 
             EnableDns = settings.Dns.Enable;
             DnsListen = settings.Dns.Listen;
@@ -191,10 +194,20 @@ public sealed partial class SettingsViewModel : ObservableObject
         var corePath = RequireIfChanged(CorePath, settings.Core.CoreExecutablePath, "内核路径不能为空。");
         var coreWorkDir = RequireIfChanged(CoreWorkDir, settings.Core.WorkingDirectory, "工作目录不能为空。");
         var controllerHost = RequireIfChanged(ControllerHost, settings.Core.ExternalControllerHost, "External Controller Host 不能为空。");
-        var controllerPort = ParsePositiveIntIfChanged(ControllerPortText, settings.Core.ExternalControllerPort, "External Controller Port");
-        var mixedPort = ParsePositiveIntIfChanged(MixedPortText, settings.Core.MixedPort, "Mixed Port");
-        var socksPort = ParsePositiveIntIfChanged(SocksPortText, settings.Core.SocksPort, "SOCKS Port");
-        var httpPort = ParsePositiveIntIfChanged(HttpPortText, settings.Core.HttpPort, "HTTP Port");
+        var controllerPort = ParsePortIfChanged(ControllerPortText, settings.Core.ExternalControllerPort, "External Controller Port");
+        var mixedPort = ParsePortIfChanged(MixedPortText, settings.Core.MixedPort, "Mixed Port");
+        var socksPort = ParsePortIfChanged(SocksPortText, settings.Core.SocksPort, "SOCKS Port");
+        var httpPort = ParsePortIfChanged(HttpPortText, settings.Core.HttpPort, "HTTP Port");
+        if (new[] { controllerPort, mixedPort, socksPort, httpPort }.Distinct().Count() != 4)
+        {
+            throw new InvalidOperationException("Controller、Mixed、SOCKS、HTTP 端口不能重复。");
+        }
+
+        var secret = Secret ?? string.Empty;
+        if (!IsLoopbackHost(controllerHost) && string.IsNullOrWhiteSpace(secret))
+        {
+            throw new InvalidOperationException("Controller 不是本机回环地址时必须设置 Secret。");
+        }
         var statsRefresh = ParsePositiveIntIfChanged(StatsRefreshText, settings.StatsRefreshSeconds, "统计刷新间隔(秒)");
         var geoUpdateInterval = ParsePositiveIntIfChanged(GeoUpdateIntervalText, settings.GeoUpdateIntervalHours, "GEO 更新间隔（小时）");
         var geoIp = ParseUrlIfChanged(GeoIpUrl, settings.GeoxUrls.GeoIp, "GeoIP 数据库 URL");
@@ -214,7 +227,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         settings.Core.MixedPort = mixedPort;
         settings.Core.SocksPort = socksPort;
         settings.Core.HttpPort = httpPort;
-        settings.Core.Secret = Secret;
+        settings.Core.Secret = secret;
         settings.Core.EnableSystemProxy = EnableSystemProxy;
         settings.Core.BypassLocalNetworks = BypassLocalNetworks;
 
@@ -250,6 +263,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             "统计刷新间隔(秒)");
         settings.StartCoreOnProgramStart = StartCoreOnProgramStart;
         settings.StartWithWindows = StartWithWindows;
+        settings.CloseToTray = CloseToTray;
         settings.ProxyTest.Url = ParseUrlIfChanged(ProxyTestUrl, settings.ProxyTest.Url, "测速 URL");
         settings.ProxyTest.TimeoutMilliseconds = ParsePositiveIntIfChanged(
             ProxyTestTimeoutText,
@@ -298,6 +312,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(BypassLocalNetworks) => BoolValue(BypassLocalNetworks),
         nameof(StartCoreOnProgramStart) => BoolValue(StartCoreOnProgramStart),
         nameof(StartWithWindows) => BoolValue(StartWithWindows),
+        nameof(CloseToTray) => BoolValue(CloseToTray),
         nameof(EnableDns) => BoolValue(EnableDns),
         nameof(DnsListen) => DnsListen,
         nameof(SelectedDnsEnhancedMode) => SelectedDnsEnhancedMode.Value,
@@ -322,7 +337,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(CorePath), nameof(CoreWorkDir), nameof(ControllerHost), nameof(ControllerPortText),
         nameof(MixedPortText), nameof(SocksPortText), nameof(HttpPortText), nameof(Secret),
         nameof(StatsRefreshText), nameof(EnableSystemProxy), nameof(BypassLocalNetworks),
-        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(EnableDns), nameof(DnsListen),
+        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(CloseToTray), nameof(EnableDns), nameof(DnsListen),
         nameof(SelectedDnsEnhancedMode), nameof(DefaultNameserverText), nameof(NameserverText),
         nameof(FallbackText), nameof(GeoIpUrl), nameof(GeoSiteUrl), nameof(MmdbUrl), nameof(AsnUrl),
         nameof(SelectedGeoDataMode), nameof(GeoAutoUpdate), nameof(GeoUpdateIntervalText),
@@ -358,6 +373,26 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         return SettingsParsing.ParsePositiveInt(text, fieldName);
+    }
+
+    private static int ParsePortIfChanged(string text, int current, string fieldName)
+    {
+        var value = ParsePositiveIntIfChanged(text, current, fieldName);
+        if (value is < 1 or > 65535)
+        {
+            throw new InvalidOperationException($"{fieldName} 必须在 1–65535 之间。");
+        }
+
+        return value;
+    }
+
+    private static bool IsLoopbackHost(string host)
+    {
+        var value = host.Trim().Trim('[', ']');
+        return string.Equals(value, "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "::1", StringComparison.Ordinal)
+            || value == "127.0.0.1"
+            || value.StartsWith("127.", StringComparison.Ordinal);
     }
 
     private static string ParseUrlIfChanged(string text, string current, string fieldName)

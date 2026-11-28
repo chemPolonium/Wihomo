@@ -19,6 +19,14 @@ public sealed class SubscriptionRowViewModel(SubscriptionItem item)
     public string Total => Item.TotalBytes > 0 ? SettingsParsing.FormatBytes(Item.TotalBytes) : "-";
 
     public string Expires => Item.ExpireAt?.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture) ?? "-";
+
+    public string Updated => Item.LastUpdatedAt is { } updated
+        ? updated.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.CurrentCulture)
+        : string.IsNullOrWhiteSpace(Item.LastUpdateError) ? "未更新" : "更新失败";
+
+    public string UpdatedToolTip => string.IsNullOrWhiteSpace(Item.LastUpdateError)
+        ? Updated
+        : $"上次更新: {Updated}\n{Item.LastUpdateError}";
 }
 
 /// <summary>
@@ -37,6 +45,8 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     public bool HasSelection => SelectedSubscription is not null;
 
     public bool IsEmpty => Items.Count == 0;
+
+    public string ActiveSubscriptionSummary { get; private set; } = "未激活订阅";
 
     private bool _isRestoringSelection;
 
@@ -80,6 +90,16 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(IsEmpty));
+        UpdateActiveSummary();
+    }
+
+    private void UpdateActiveSummary()
+    {
+        var active = Items.FirstOrDefault(x => x.Item.Enabled);
+        ActiveSubscriptionSummary = active is null
+            ? "未激活订阅"
+            : $"{active.Name} · 已用 {active.Used} / {active.Total} · 到期 {active.Expires}";
+        OnPropertyChanged(nameof(ActiveSubscriptionSummary));
     }
 
     public void AddNew(SubscriptionItem subscription)

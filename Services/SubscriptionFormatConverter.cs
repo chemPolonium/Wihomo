@@ -308,8 +308,7 @@ public sealed class SubscriptionFormatConverter
             ["name"] = !string.IsNullOrWhiteSpace(name) ? name : $"AnyTLS-{index + 1}",
             ["type"] = "anytls",
             ["udp"] = true,
-            ["client-fingerprint"] = "chrome",
-            ["skip-cert-verify"] = true
+            ["client-fingerprint"] = "chrome"
         };
 
         // Check if it's the query-param style: host:port?password=xxx
@@ -518,8 +517,7 @@ public sealed class SubscriptionFormatConverter
             ["name"] = name,
             ["type"] = proxyType,
             ["server"] = host,
-            ["port"] = port,
-            ["skip-cert-verify"] = true
+            ["port"] = port
         };
 
         if (proxyType is "trojan" or "vless" or "tuic")

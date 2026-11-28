@@ -146,7 +146,9 @@ public class MainViewModelSubscriptionTests : IDisposable
         await _viewModel.SaveSettingsCommand.ExecuteAsync(null);
 
         var configPath = Path.Combine(_directory, "config.yaml");
-        Assert.True(File.Exists(configPath));
+        Assert.True(
+            File.Exists(configPath),
+            _viewModel.Message + Environment.NewLine + string.Join(Environment.NewLine, _viewModel.Logs.Lines));
         Assert.Contains("mixed-port", File.ReadAllText(configPath));
         Assert.Contains("已生成 mihomo 配置文件", _viewModel.Message);
     }
@@ -198,8 +200,33 @@ public class MainViewModelSubscriptionTests : IDisposable
         Assert.Equal(before, File.ReadAllText(_settingsPath));
     }
 
+    [Fact]
+    public void 订阅按间隔判断是否到期()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var subscription = new SubscriptionItem
+        {
+            Name = "测试",
+            Url = "https://example.com/sub",
+            Enabled = true,
+            IntervalSeconds = 600,
+        };
+
+        Assert.True(MainViewModel.IsSubscriptionDue(subscription, now));
+
+        subscription.LastAttemptAt = now.AddMinutes(-5);
+        Assert.False(MainViewModel.IsSubscriptionDue(subscription, now));
+
+        subscription.LastAttemptAt = now.AddMinutes(-11);
+        Assert.True(MainViewModel.IsSubscriptionDue(subscription, now));
+
+        subscription.Enabled = false;
+        Assert.False(MainViewModel.IsSubscriptionDue(subscription, now));
+    }
+
     public void Dispose()
     {
+        _viewModel.Dispose();
         try
         {
             Directory.Delete(_directory, recursive: true);

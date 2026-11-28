@@ -17,6 +17,8 @@ public sealed partial class ConnectionRowViewModel : ObservableObject
 
     public required string Id { get; init; }
 
+    public bool IsPlaceholder { get; init; }
+
     internal long UploadBytes { get; set; }
 
     internal long DownloadBytes { get; set; }
@@ -41,8 +43,29 @@ public sealed partial class TelemetryViewModel : ObservableObject
     [ObservableProperty] private string _uploadRateText = "上传速率: -";
     [ObservableProperty] private string _systemProxyStatusText = "系统代理: 未启用";
     [ObservableProperty] private bool _isCoreRunning;
+    [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty] private ConnectionRowViewModel? _selectedConnection;
 
     public ObservableCollection<ConnectionRowViewModel> Connections { get; } = [];
+
+    public ObservableCollection<ConnectionRowViewModel> FilteredConnections { get; } = [];
+
+    public bool HasSelectedConnection => SelectedConnection is { IsPlaceholder: false };
+
+    partial void OnSearchTextChanged(string value) => RefreshFilter();
+
+    partial void OnSelectedConnectionChanged(ConnectionRowViewModel? value) =>
+        OnPropertyChanged(nameof(HasSelectedConnection));
+
+    public void RemoveConnection(ConnectionRowViewModel row)
+    {
+        Connections.Remove(row);
+        FilteredConnections.Remove(row);
+        if (ReferenceEquals(SelectedConnection, row))
+        {
+            SelectedConnection = null;
+        }
+    }
 
     public void Update(TrafficFrame frame)
     {
@@ -70,6 +93,8 @@ public sealed partial class TelemetryViewModel : ObservableObject
     public void ResetRates()
     {
         Connections.Clear();
+        FilteredConnections.Clear();
+        SelectedConnection = null;
     }
 
     public void UpdateRuntimeIndicators(bool systemProxyEnabled, int mixedPort)
@@ -127,9 +152,16 @@ public sealed partial class TelemetryViewModel : ObservableObject
         {
             if (!alive.Contains(Connections[index].Id))
             {
+                var removed = Connections[index];
                 Connections.RemoveAt(index);
+                if (ReferenceEquals(SelectedConnection, removed))
+                {
+                    SelectedConnection = null;
+                }
             }
         }
+
+        RefreshFilter();
     }
 
     private void ReplacePlaceholder(string message)
@@ -140,7 +172,43 @@ public sealed partial class TelemetryViewModel : ObservableObject
         }
 
         Connections.Clear();
-        Connections.Add(new ConnectionRowViewModel { Id = message, Source = message });
+        Connections.Add(new ConnectionRowViewModel { Id = message, Source = message, IsPlaceholder = true });
+        SelectedConnection = null;
+        RefreshFilter();
+    }
+
+    private void RefreshFilter()
+    {
+        var query = SearchText.Trim();
+        var selected = SelectedConnection;
+
+        FilteredConnections.Clear();
+        foreach (var row in Connections)
+        {
+            if (Matches(row, query))
+            {
+                FilteredConnections.Add(row);
+            }
+        }
+
+        if (selected is not null && !FilteredConnections.Contains(selected))
+        {
+            SelectedConnection = null;
+        }
+    }
+
+    private static bool Matches(ConnectionRowViewModel row, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return true;
+        }
+
+        return row.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.Destination.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.UsedProxy.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || row.Rule.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ConnectionKey(CoreConnection connection)

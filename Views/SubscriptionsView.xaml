@@ -32,15 +32,17 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="70" />
+                            <ColumnDefinition Width="70" />
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="110" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="状态" />
                         <TextBlock Grid.Column="1" Text="名称" />
                         <TextBlock Grid.Column="2" Text="已用" />
                         <TextBlock Grid.Column="3" Text="总量" />
                         <TextBlock Grid.Column="4" Text="截止日期" />
+                        <TextBlock Grid.Column="5" Text="更新" />
                     </Grid>
                 </StackPanel>
             </ListView.Header>
@@ -50,9 +52,10 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="70" />
+                            <ColumnDefinition Width="70" />
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="110" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind Status}" />
                         <TextBlock
@@ -63,6 +66,10 @@
                         <TextBlock Grid.Column="2" Text="{x:Bind Used}" />
                         <TextBlock Grid.Column="3" Text="{x:Bind Total}" />
                         <TextBlock Grid.Column="4" Text="{x:Bind Expires}" />
+                        <TextBlock
+                            Grid.Column="5"
+                            Text="{x:Bind Updated}"
+                            ToolTipService.ToolTip="{x:Bind UpdatedToolTip}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -113,6 +120,10 @@
                     <Button
                         Content="新增/更新"
                         Command="{x:Bind ViewModel.AddOrUpdateSubscriptionCommand}" />
+                    <Button
+                        Content="更新选中"
+                        Command="{x:Bind ViewModel.RefreshSelectedSubscriptionCommand}"
+                        IsEnabled="{x:Bind ViewModel.Subscriptions.HasSelection, Mode=OneWay}" />
                     <Button
                         Content="删除订阅"
                         Command="{x:Bind ViewModel.RemoveSubscriptionCommand}"

@@ -42,14 +42,12 @@ proxies:
   port: 8388
   cipher: aes-256-gcm
   password: "p@ss"
-  skip-cert-verify: true
 - name: JP-02
   type: trojan
   server: 5.6.7.8
   port: 443
   password: trojanpass
   sni: example.com
-  skip-cert-verify: true
 - name: SG-04
   type: ss
   server: 8.8.8.8

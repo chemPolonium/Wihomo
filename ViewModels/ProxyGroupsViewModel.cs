@@ -62,6 +62,9 @@ public sealed partial class ProxyGroupsViewModel : ObservableObject
 
     public bool IsEmpty => Groups.Count == 0;
 
+    public bool CanSelectMembers => SelectedGroup is { } group
+        && string.Equals(group.Type, "select", StringComparison.OrdinalIgnoreCase);
+
     public void Replace(IReadOnlyList<ProxyGroupInfo> groups, Func<string, string> delayOf, bool showCurrentInHeader)
     {
         var selectedName = SelectedGroup?.Name;
@@ -116,6 +119,8 @@ public sealed partial class ProxyGroupsViewModel : ObservableObject
 
     partial void OnSelectedGroupChanged(ProxyGroupViewModel? value)
     {
+        OnPropertyChanged(nameof(CanSelectMembers));
+
         if (value is null)
         {
             SelectedMember = null;
