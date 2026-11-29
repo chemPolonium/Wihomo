@@ -21,8 +21,8 @@ public sealed class MihomoConfigBuilder
         sb.AppendLine($"mixed-port: {Math.Max(settings.Core.MixedPort, 1)}");
         sb.AppendLine($"socks-port: {Math.Max(settings.Core.SocksPort, 1)}");
         sb.AppendLine($"port: {Math.Max(settings.Core.HttpPort, 1)}");
-        sb.AppendLine("allow-lan: false");
-        sb.AppendLine("mode: rule");
+        sb.AppendLine($"allow-lan: {settings.AllowLan.ToString().ToLowerInvariant()}");
+        sb.AppendLine($"mode: {NormalizeMode(settings.Mode)}");
         sb.AppendLine("log-level: info");
         sb.AppendLine("ipv6: true");
         sb.AppendLine($"external-controller: {settings.Core.ExternalControllerHost}:{settings.Core.ExternalControllerPort}");
@@ -267,8 +267,10 @@ public sealed class MihomoConfigBuilder
             .Where(x => !subscriptionRules.Contains(x, StringComparer.OrdinalIgnoreCase));
     }
 
-    public static string NormalizeName(string raw)
-    {
+    public static string NormalizeMode(string? mode) =>
+        mode is "global" or "direct" ? mode : "rule";
+
+    public static string NormalizeName(string raw)    {
         var normalized = new string(raw.Trim().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
         return string.IsNullOrWhiteSpace(normalized) ? "provider" : normalized;
     }

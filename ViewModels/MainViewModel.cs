@@ -48,6 +48,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _initialized;
     private bool _suppressPreferenceAutoSave;
 
+    public bool IsSystemProxyEngaged => _systemProxyEngaged;
+
+    private void SetSystemProxyEngaged(bool value)
+    {
+        if (_systemProxyEngaged == value)
+        {
+            return;
+        }
+
+        _systemProxyEngaged = value;
+        OnPropertyChanged(nameof(IsSystemProxyEngaged));
+    }
+
     [ObservableProperty] private string _message = "就绪";
     [ObservableProperty] private string _coreStatusText = "内核状态: 未启动";
     [ObservableProperty] private bool _isCoreRunning;
@@ -208,6 +221,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private Task ToggleSystemProxyAsync() => RunSafelyAsync(ToggleSystemProxyAsyncInternal);
+
+    private Task ToggleSystemProxyAsyncInternal()
+    {
+        if (_systemProxyEngaged)
+        {
+            _systemProxyService.Disable();
+            SetSystemProxyEngaged(false);
+            Logs.Append("系统代理已关闭。");
+            Message = "系统代理已关闭。";
+            return Task.CompletedTask;
+        }
+
+        EnsureCoreRunning();
+        _systemProxyService.Enable(
+            "127.0.0.1",
+            _settings.Core.MixedPort,
+            _settings.Core.BypassLocalNetworks);
+        SetSystemProxyEngaged(true);
+        Logs.Append($"系统代理已启用: 127.0.0.1:{_settings.Core.MixedPort}");
+        Message = "系统代理已启用。";
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
     private void StopCore() => RunSafely(StopCoreInternal);
 
     private void StopCoreInternal()
@@ -245,7 +283,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             finally
             {
-                _systemProxyEngaged = false;
+                SetSystemProxyEngaged(false);
             }
         }
 
@@ -279,7 +317,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             finally
             {
-                _systemProxyEngaged = false;
+                SetSystemProxyEngaged(false);
             }
         }
 
@@ -362,7 +400,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             try
             {
                 _systemProxyService.Enable("127.0.0.1", _settings.Core.MixedPort, _settings.Core.BypassLocalNetworks);
-                _systemProxyEngaged = true;
+                SetSystemProxyEngaged(true);
                 Logs.Append($"系统代理已启用: 127.0.0.1:{_settings.Core.MixedPort}");
             }
             catch (Exception ex)
@@ -741,6 +779,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || previous.GeoDataMode != next.GeoDataMode
             || previous.GeoAutoUpdate != next.GeoAutoUpdate
             || previous.GeoUpdateIntervalHours != next.GeoUpdateIntervalHours
+            || !string.Equals(previous.Mode, next.Mode, StringComparison.Ordinal)
+            || previous.AllowLan != next.AllowLan
             || !string.Equals(previous.RuleOverrides, next.RuleOverrides, StringComparison.Ordinal)
             || !previous.SubscriptionRules.SequenceEqual(next.SubscriptionRules, StringComparer.Ordinal);
     }
@@ -843,13 +883,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (needsEnable)
             {
                 _systemProxyService.Enable("127.0.0.1", next.MixedPort, next.BypassLocalNetworks);
-                _systemProxyEngaged = true;
+                SetSystemProxyEngaged(true);
                 Logs.Append($"系统代理已启用: 127.0.0.1:{next.MixedPort}");
             }
             else if (!next.EnableSystemProxy && _systemProxyEngaged)
             {
                 _systemProxyService.Disable();
-                _systemProxyEngaged = false;
+                SetSystemProxyEngaged(false);
                 Logs.Append("系统代理已关闭。");
             }
         }
@@ -901,6 +941,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StartCoreOnProgramStart = _settings.StartCoreOnProgramStart,
             StartWithWindows = _settings.StartWithWindows,
             CloseToTray = _settings.CloseToTray,
+            Mode = _settings.Mode,
+            AllowLan = _settings.AllowLan,
             GeoDataMode = _settings.GeoDataMode,
             GeoAutoUpdate = _settings.GeoAutoUpdate,
             GeoUpdateIntervalHours = _settings.GeoUpdateIntervalHours,
@@ -1438,6 +1480,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private Task CloseConnectionAsync() => RunSafelyAsync(CloseConnectionAsyncInternal);
+
+    [RelayCommand]
+    private Task CloseAllConnectionsAsync() => RunSafelyAsync(CloseAllConnectionsAsyncInternal);
+
+    private async Task CloseAllConnectionsAsyncInternal()
+    {
+        EnsureCoreRunning();
+        ConfigureApiClient();
+        await _apiClient.CloseAllConnectionsAsync();
+        Telemetry.ResetRates();
+        Logs.Append("已关闭全部连接。");
+        Message = "已关闭全部连接。";
+    }
 
     private async Task CloseConnectionAsyncInternal()
     {
@@ -1999,7 +2054,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             finally
             {
-                _systemProxyEngaged = false;
+                SetSystemProxyEngaged(false);
             }
         }
 

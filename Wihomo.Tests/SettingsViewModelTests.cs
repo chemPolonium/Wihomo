@@ -208,6 +208,21 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void 运行模式与局域网开关写回设置()
+    {
+        var settings = NewPopulatedSettings();
+        var vm = new SettingsViewModel();
+        vm.LoadFrom(settings);
+
+        vm.SelectedMode = SettingsViewModel.ModeOptions[1];
+        vm.AllowLan = true;
+        vm.ApplyTo(settings);
+
+        Assert.Equal("global", settings.Mode);
+        Assert.True(settings.AllowLan);
+    }
+
+    [Fact]
     public void DNS监听地址格式错误时拒绝保存()
     {
         var settings = NewPopulatedSettings();

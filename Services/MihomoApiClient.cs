@@ -254,6 +254,12 @@ public sealed class MihomoApiClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task CloseAllConnectionsAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync("connections", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<int?> TestProxyDelayAsync(
         string proxyName,
         string url,

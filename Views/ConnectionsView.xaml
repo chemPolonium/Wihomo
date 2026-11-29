@@ -23,6 +23,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
                 Width="320"
@@ -34,6 +35,11 @@
                 Command="{x:Bind ViewModel.CloseConnectionCommand}"
                 Content="关闭连接"
                 IsEnabled="{x:Bind ViewModel.Telemetry.HasSelectedConnection, Mode=OneWay}" />
+            <Button
+                Grid.Column="2"
+                Command="{x:Bind ViewModel.CloseAllConnectionsCommand}"
+                Content="全部关闭"
+                IsEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}" />
         </Grid>
 
         <ListView

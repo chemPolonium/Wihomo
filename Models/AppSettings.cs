@@ -14,6 +14,8 @@ public sealed class AppSettings
     public bool StartCoreOnProgramStart { get; set; }
     public bool StartWithWindows { get; set; }
     public bool CloseToTray { get; set; } = true;
+    public string Mode { get; set; } = "rule";
+    public bool AllowLan { get; set; }
     public bool GeoDataMode { get; set; }
     public bool GeoAutoUpdate { get; set; } = true;
     public int GeoUpdateIntervalHours { get; set; } = 24;

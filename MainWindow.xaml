@@ -164,6 +164,11 @@
                         Command="{x:Bind ViewModel.StopCoreCommand}"
                         IsEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}"
                         Text="停止内核" />
+                    <ToggleMenuFlyoutItem
+                        Command="{x:Bind ViewModel.ToggleSystemProxyCommand}"
+                        IsChecked="{x:Bind ViewModel.IsSystemProxyEngaged, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}"
+                        Text="系统代理" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem
                         Command="{x:Bind ExitCommand}"

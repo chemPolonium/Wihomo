@@ -52,6 +52,8 @@ public sealed class SubscriptionConfigComposer
         SetScalar(root, "mixed-port", Math.Max(settings.Core.MixedPort, 1).ToString());
         SetScalar(root, "socks-port", Math.Max(settings.Core.SocksPort, 1).ToString());
         SetScalar(root, "port", Math.Max(settings.Core.HttpPort, 1).ToString());
+        SetScalar(root, "allow-lan", settings.AllowLan ? "true" : "false");
+        SetScalar(root, "mode", MihomoConfigBuilder.NormalizeMode(settings.Mode));
         SetScalar(root, "external-controller", $"{settings.Core.ExternalControllerHost}:{settings.Core.ExternalControllerPort}");
         SetScalar(root, "secret", settings.Core.Secret ?? string.Empty);
 

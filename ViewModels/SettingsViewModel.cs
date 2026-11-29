@@ -24,6 +24,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("DAT", "dat"),
     ];
 
+    public static readonly IReadOnlyList<LabeledOption> ModeOptions =
+    [
+        new("规则", "rule"),
+        new("全局", "global"),
+        new("直连", "direct"),
+    ];
+
     private static readonly string[] PreferenceKeys =
     [
         nameof(StartWithWindows),
@@ -42,6 +49,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<LabeledOption> GeoDataModeOptionList => GeoDataModeOptions;
 
+    public IReadOnlyList<LabeledOption> ModeOptionList => ModeOptions;
+
     /// <summary>并行调试实例不接管系统启动项，设置页据此禁用开关。</summary>
     public bool CanStartWithWindows => !AppInstance.IsIsolated;
 
@@ -59,6 +68,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _startCoreOnProgramStart;
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _closeToTray = true;
+    [ObservableProperty] private LabeledOption _selectedMode;
+    [ObservableProperty] private bool _allowLan;
     [ObservableProperty] private bool _enableDns;
     [ObservableProperty] private string _dnsListen = string.Empty;
     [ObservableProperty] private LabeledOption _selectedDnsEnhancedMode;
@@ -81,6 +92,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _selectedDnsEnhancedMode = DnsEnhancedModeOptions[0];
         _selectedGeoDataMode = GeoDataModeOptions[0];
+        _selectedMode = ModeOptions[0];
 
         PropertyChanged += (_, e) =>
         {
@@ -124,6 +136,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             StartCoreOnProgramStart = settings.StartCoreOnProgramStart;
             StartWithWindows = settings.StartWithWindows;
             CloseToTray = settings.CloseToTray;
+            SelectedMode = FindOption(ModeOptions, settings.Mode);
+            AllowLan = settings.AllowLan;
 
             EnableDns = settings.Dns.Enable;
             DnsListen = settings.Dns.Listen;
@@ -235,6 +249,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         settings.StatsRefreshSeconds = statsRefresh;
         settings.StartCoreOnProgramStart = StartCoreOnProgramStart;
         settings.StartWithWindows = StartWithWindows;
+        settings.CloseToTray = CloseToTray;
+        settings.Mode = SelectedMode.Value;
+        settings.AllowLan = AllowLan;
         settings.GeoAutoUpdate = GeoAutoUpdate;
         settings.GeoUpdateIntervalHours = geoUpdateInterval;
         settings.GeoDataMode = SelectedGeoDataMode.Value == "dat";
@@ -314,6 +331,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(StartCoreOnProgramStart) => BoolValue(StartCoreOnProgramStart),
         nameof(StartWithWindows) => BoolValue(StartWithWindows),
         nameof(CloseToTray) => BoolValue(CloseToTray),
+        nameof(SelectedMode) => SelectedMode.Value,
+        nameof(AllowLan) => BoolValue(AllowLan),
         nameof(EnableDns) => BoolValue(EnableDns),
         nameof(DnsListen) => DnsListen,
         nameof(SelectedDnsEnhancedMode) => SelectedDnsEnhancedMode.Value,
@@ -338,7 +357,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(CorePath), nameof(CoreWorkDir), nameof(ControllerHost), nameof(ControllerPortText),
         nameof(MixedPortText), nameof(SocksPortText), nameof(HttpPortText), nameof(Secret),
         nameof(StatsRefreshText), nameof(EnableSystemProxy), nameof(BypassLocalNetworks),
-        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(CloseToTray), nameof(EnableDns), nameof(DnsListen),
+        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(CloseToTray), nameof(SelectedMode), nameof(AllowLan), nameof(EnableDns), nameof(DnsListen),
         nameof(SelectedDnsEnhancedMode), nameof(DefaultNameserverText), nameof(NameserverText),
         nameof(FallbackText), nameof(GeoIpUrl), nameof(GeoSiteUrl), nameof(MmdbUrl), nameof(AsnUrl),
         nameof(SelectedGeoDataMode), nameof(GeoAutoUpdate), nameof(GeoUpdateIntervalText),
