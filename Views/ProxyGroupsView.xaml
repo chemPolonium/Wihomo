@@ -40,7 +40,7 @@
                     Icon="Play"
                     Label="测试全部"
                     Command="{x:Bind ViewModel.TestAllDelaysCommand}"
-                    IsEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}" />
+                    IsEnabled="{x:Bind ViewModel.CanTestAllDelays, Mode=OneWay}" />
                 <AppBarSeparator />
                 <AppBarButton
                     Icon="Setting"

@@ -10,13 +10,14 @@ namespace Wihomo.Services;
 
 public sealed class MihomoApiClient : IDisposable
 {
-    private HttpClient _httpClient = CreateNoProxyClient();
+    private HttpClient _httpClient = CreateNoProxyClient(TimeSpan.FromSeconds(10));
+    private HttpClient _delayHttpClient = CreateNoProxyClient(TimeSpan.FromSeconds(65));
     private string? _configuredEndpoint;
 
-    private static HttpClient CreateNoProxyClient()
+    private static HttpClient CreateNoProxyClient(TimeSpan timeout)
     {
         var handler = new SocketsHttpHandler { UseProxy = false, Proxy = null };
-        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        return new HttpClient(handler) { Timeout = timeout };
     }
 
     /// <summary>
@@ -31,6 +32,17 @@ public sealed class MihomoApiClient : IDisposable
         }
 
         var previous = _httpClient;
+        var previousDelay = _delayHttpClient;
+        _httpClient = CreateConfiguredClient(host, port, secret, TimeSpan.FromSeconds(10));
+        _delayHttpClient = CreateConfiguredClient(host, port, secret, TimeSpan.FromSeconds(65));
+
+        _configuredEndpoint = endpoint;
+        previous.Dispose();
+        previousDelay.Dispose();
+    }
+
+    private static HttpClient CreateConfiguredClient(string host, int port, string secret, TimeSpan timeout)
+    {
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
@@ -39,7 +51,7 @@ public sealed class MihomoApiClient : IDisposable
         var client = new HttpClient(handler)
         {
             BaseAddress = new Uri($"http://{host}:{port}/"),
-            Timeout = TimeSpan.FromSeconds(10)
+            Timeout = timeout
         };
 
         if (!string.IsNullOrWhiteSpace(secret))
@@ -47,14 +59,13 @@ public sealed class MihomoApiClient : IDisposable
             client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", secret);
         }
 
-        _httpClient = client;
-        _configuredEndpoint = endpoint;
-        previous.Dispose();
+        return client;
     }
 
     public void Dispose()
     {
         _httpClient.Dispose();
+        _delayHttpClient.Dispose();
     }
 
     public async Task<string> GetVersionAsync(CancellationToken cancellationToken = default)
@@ -251,12 +262,13 @@ public sealed class MihomoApiClient : IDisposable
     {
         var path =
             $"proxies/{Uri.EscapeDataString(proxyName)}/delay?url={Uri.EscapeDataString(url)}&timeout={timeoutMilliseconds}";
-        var response = await _httpClient.GetFromJsonAsync<MihomoDelayResponse>(path, cancellationToken);
-        return response?.Delay;
+        var response = await _delayHttpClient.GetFromJsonAsync<MihomoDelayResponse>(path, cancellationToken);
+        return response?.Delay > 0 ? response.Delay : null;
     }
 
     public async Task<List<string>> GetTestableProxyNamesAsync(CancellationToken cancellationToken = default)
-    {        using var stream = await _httpClient.GetStreamAsync("proxies", cancellationToken);
+    {
+        using var stream = await _httpClient.GetStreamAsync("proxies", cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         if (!document.RootElement.TryGetProperty("proxies", out var proxiesElement)
@@ -278,11 +290,13 @@ public sealed class MihomoApiClient : IDisposable
             var value = property.Value;
             var isGroup = value.TryGetProperty("all", out var allElement)
                 && allElement.ValueKind == JsonValueKind.Array;
+            var hidden = value.TryGetProperty("hidden", out var hiddenElement)
+                && hiddenElement.ValueKind == JsonValueKind.True;
             var type = value.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String
                 ? typeElement.GetString() ?? string.Empty
                 : string.Empty;
 
-            if (!isGroup && !excludedTypes.Contains(type))
+            if (!isGroup && !hidden && !excludedTypes.Contains(type))
             {
                 nodes.Add(property.Name);
             }

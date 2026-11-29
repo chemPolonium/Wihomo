@@ -76,4 +76,27 @@ public class SubscriptionConfigComposerGoldenTests
 
         Assert.DoesNotContain("tun:", result, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Compose_关闭DNS时覆盖订阅自带的dns开关()
+    {
+        var settings = Fixtures.ComposeBase();
+        settings.Dns.Enable = false;
+
+        var result = new SubscriptionConfigComposer().Compose(Fixtures.SubscriptionYaml, settings);
+
+        Assert.Contains("  enable: false", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_空DNS监听地址时不写入listen()
+    {
+        var settings = Fixtures.ComposeBase();
+        settings.Dns.Enable = true;
+        settings.Dns.Listen = string.Empty;
+
+        var result = new SubscriptionConfigComposer().Compose(Fixtures.SubscriptionYaml, settings);
+
+        Assert.DoesNotContain("listen:", result, StringComparison.Ordinal);
+    }
 }

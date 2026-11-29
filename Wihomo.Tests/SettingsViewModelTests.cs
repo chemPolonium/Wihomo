@@ -208,6 +208,18 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void DNS监听地址格式错误时拒绝保存()
+    {
+        var settings = NewPopulatedSettings();
+        var vm = new SettingsViewModel();
+        vm.LoadFrom(settings);
+
+        vm.DnsListen = "not-a-listen-address";
+        var error = Assert.Throws<InvalidOperationException>(() => vm.ApplyTo(settings));
+        Assert.Contains("DNS 监听地址", error.Message);
+    }
+
+    [Fact]
     public void 测速设置写回ProxyTest字段()
     {
         var settings = NewPopulatedSettings();

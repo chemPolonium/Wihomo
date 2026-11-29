@@ -36,7 +36,10 @@ public sealed class MihomoConfigBuilder
         {
             sb.AppendLine("dns:");
             sb.AppendLine($"  enable: true");
-            sb.AppendLine($"  listen: \"{settings.Dns.Listen}\"");
+            if (!string.IsNullOrWhiteSpace(settings.Dns.Listen))
+            {
+                sb.AppendLine($"  listen: {EscapeYamlString(settings.Dns.Listen)}");
+            }
             sb.AppendLine($"  ipv6: {settings.Dns.Ipv6.ToString().ToLowerInvariant()}");
             sb.AppendLine($"  enhanced-mode: {settings.Dns.EnhancedMode}");
             sb.AppendLine($"  fake-ip-range: {settings.Dns.FakeIpRange}");
@@ -75,7 +78,7 @@ public sealed class MihomoConfigBuilder
                 sb.AppendLine("  default-nameserver:");
                 foreach (var ns in settings.Dns.DefaultNameserver)
                 {
-                    sb.AppendLine($"    - {ns}");
+                    sb.AppendLine($"    - {EscapeYamlString(ns)}");
                 }
             }
 

@@ -13,7 +13,7 @@ profile:
 
 dns:
   enable: true
-  listen: "0.0.0.0:53"
+  listen: '0.0.0.0:53'
   ipv6: true
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
@@ -29,8 +29,8 @@ dns:
     - "www.msftncsi.com"
     - "www.msftconnecttest.com"
   default-nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
+    - '223.5.5.5'
+    - '119.29.29.29'
   nameserver:
     - "https://dns.alidns.com/dns-query"
     - "https://doh.pub/dns-query"

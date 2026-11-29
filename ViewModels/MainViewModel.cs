@@ -44,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _pushHealthy;
     private bool _systemProxyEngaged;
     private bool _isSwitchingProxy;
+    private bool _isTestingDelays;
     private bool _initialized;
     private bool _suppressPreferenceAutoSave;
 
@@ -57,11 +58,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanSelectProxyMembers => IsCoreRunning && ProxyGroups.CanSelectMembers;
 
+    public bool CanTestAllDelays => IsCoreRunning && !ProxyGroups.IsTestingAllDelays;
+
     partial void OnHasUnsavedChangesChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
-    partial void OnIsCoreRunningChanged(bool value) => OnPropertyChanged(nameof(CanSelectProxyMembers));
+    partial void OnIsCoreRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSelectProxyMembers));
+        OnPropertyChanged(nameof(CanTestAllDelays));
+    }
 
     public MainViewModel(IUiDispatcher dispatcher)
         : this(new SettingsService(), new MihomoConfigBuilder(), new SubscriptionConfigComposer(),
@@ -109,6 +116,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (e.PropertyName == nameof(ProxyGroupsViewModel.CanSelectMembers))
             {
                 OnPropertyChanged(nameof(CanSelectProxyMembers));
+            }
+
+            if (e.PropertyName == nameof(ProxyGroupsViewModel.IsTestingAllDelays))
+            {
+                OnPropertyChanged(nameof(CanTestAllDelays));
             }
         };
         _telemetry.TrafficReceived += frame => _dispatcher.Post(() => Telemetry.Update(frame));
@@ -1466,23 +1478,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task TestAllDelaysAsyncInternal()
     {
-        EnsureCoreRunning();
-        var (url, timeout) = ReadDelayTestArguments();
-        ConfigureApiClient();
-        var proxyNames = await _apiClient.GetTestableProxyNamesAsync();
-        if (proxyNames.Count == 0)
+        if (_isTestingDelays)
         {
-            throw new InvalidOperationException("未找到可测速的代理节点。");
+            return;
         }
 
-        var total = proxyNames.Count;
-        var completed = 0;
-        var usable = 0;
-        ProxyGroups.AllDelayStatusText = $"正在测试 0/{total} 个节点...";
-        ProxyGroups.IsTestingAllDelays = true;
-
+        _isTestingDelays = true;
         try
         {
+            EnsureCoreRunning();
+            var (url, timeout) = ReadDelayTestArguments();
+            ConfigureApiClient();
+            var proxyNames = await _apiClient.GetTestableProxyNamesAsync();
+            if (proxyNames.Count == 0)
+            {
+                throw new InvalidOperationException("未找到可测速的代理节点。");
+            }
+
+            var total = proxyNames.Count;
+            var completed = 0;
+            var usable = 0;
+            ProxyGroups.AllDelayStatusText = $"正在测试 0/{total} 个节点...";
+            ProxyGroups.IsTestingAllDelays = true;
+
             using var concurrency = new SemaphoreSlim(4);
             await Task.WhenAll(proxyNames.Select(async name =>
             {
@@ -1494,6 +1512,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
+                    delay = null;
+                }
+                catch (Exception)
+                {
+                    // 单个节点的异常不应中断整批测速。
                     delay = null;
                 }
                 finally
@@ -1523,19 +1546,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            _isTestingDelays = false;
             ProxyGroups.IsTestingAllDelays = false;
+            if (ProxyGroups.AllDelayStatusText.StartsWith("正在测试", StringComparison.Ordinal))
+            {
+                ProxyGroups.AllDelayStatusText = "测速已中断";
+            }
         }
     }
 
     private (string Url, int Timeout) ReadDelayTestArguments()
     {
-        var url = Settings.ProxyTestUrl.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        var url = SettingsParsing.ParseAbsoluteUrl(Settings.ProxyTestUrl, "测试 URL");
+        var timeout = SettingsParsing.ParsePositiveInt(Settings.ProxyTestTimeoutText, "超时(ms)");
+        if (timeout > 60000)
         {
-            throw new InvalidOperationException("测试 URL 无效。");
+            throw new InvalidOperationException("测速超时不能超过 60000 ms。");
         }
 
-        return (url, SettingsParsing.ParsePositiveInt(Settings.ProxyTestTimeoutText, "超时(ms)"));
+        return (url, timeout);
     }
 
     private string NameOfDelay(string proxyName)

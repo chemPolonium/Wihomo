@@ -214,6 +214,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var geoSite = ParseUrlIfChanged(GeoSiteUrl, settings.GeoxUrls.GeoSite, "GeoSite 数据库 URL");
         var mmdb = ParseUrlIfChanged(MmdbUrl, settings.GeoxUrls.Mmdb, "MMDB 数据库 URL");
         var asn = ParseUrlIfChanged(AsnUrl, settings.GeoxUrls.Asn, "ASN 数据库 URL");
+        var dnsListen = ValidateDnsListenIfChanged(DnsListen, settings.Dns.Listen);
         var proxyTestUrl = ParseUrlIfChanged(ProxyTestUrl, settings.ProxyTest.Url, "测速 URL");
         var proxyTestTimeout = ParsePositiveIntIfChanged(
             ProxyTestTimeoutText,
@@ -242,7 +243,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         settings.ProxyTest.TimeoutMilliseconds = proxyTestTimeout;
 
         settings.Dns.Enable = EnableDns;
-        settings.Dns.Listen = DnsListen.Trim();
+        settings.Dns.Listen = dnsListen;
         settings.Dns.EnhancedMode = SelectedDnsEnhancedMode.Value;
         settings.Dns.DefaultNameserver = SettingsParsing.ParseMultilineText(DefaultNameserverText);
         settings.Dns.Nameserver = SettingsParsing.ParseMultilineText(NameserverText);
@@ -404,6 +405,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         return SettingsParsing.ParseAbsoluteUrl(text, fieldName);
+    }
+
+    private static string ValidateDnsListenIfChanged(string text, string current)
+    {
+        var value = text.Trim();
+        if (string.Equals(value, current.Trim(), StringComparison.Ordinal) || value.Length == 0)
+        {
+            return value;
+        }
+
+        var separator = value.LastIndexOf(':');
+        if (separator <= 0
+            || !int.TryParse(value[(separator + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)
+            || port is < 1 or > 65535)
+        {
+            throw new InvalidOperationException("DNS 监听地址必须为空或 host:port（端口 1–65535）。");
+        }
+
+        return value;
     }
 
     private static LabeledOption FindOption(IReadOnlyList<LabeledOption> options, string value)

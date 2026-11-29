@@ -66,7 +66,14 @@ public sealed class SubscriptionConfigComposer
         {
             var dns = GetOrCreateMap(root, "dns");
             SetScalar(dns, "enable", "true");
-            SetScalar(dns, "listen", settings.Dns.Listen);
+            if (string.IsNullOrWhiteSpace(settings.Dns.Listen))
+            {
+                RemoveKey(dns, "listen");
+            }
+            else
+            {
+                SetScalar(dns, "listen", settings.Dns.Listen);
+            }
             SetScalar(dns, "ipv6", settings.Dns.Ipv6 ? "true" : "false");
             SetScalar(dns, "enhanced-mode", settings.Dns.EnhancedMode);
             SetScalar(dns, "fake-ip-range", settings.Dns.FakeIpRange);
@@ -156,6 +163,15 @@ public sealed class SubscriptionConfigComposer
             if (settings.Core.BypassLocalNetworks)
             {
                 ApplyLocalBypassNameserverPolicy(dns);
+            }
+        }
+        else
+        {
+            var dnsKey = FindKeyNode(root, "dns");
+            if (dnsKey is not null && root.Children[dnsKey] is YamlMappingNode existingDns)
+            {
+                // 关闭 DNS 时必须显式禁用订阅自带的 dns 段，否则开关看起来没有生效。
+                SetScalar(existingDns, "enable", "false");
             }
         }
 
