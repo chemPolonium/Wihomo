@@ -238,6 +238,38 @@ public class MainViewModelSubscriptionTests : IDisposable
         Assert.Equal(2, _viewModel.Subscriptions.Items.Count);
     }
 
+    [Fact]
+    public async Task 从文件导入本地YAML订阅()
+    {
+        await _viewModel.InitializeAsync();
+        var source = Path.Combine(_directory, "本地导入.yaml");
+        await File.WriteAllTextAsync(source, Fixtures.SubscriptionYaml);
+
+        await _viewModel.ImportSubscriptionFileAsync(source);
+
+        var saved = ReadSettings();
+        var imported = Assert.Single(saved.Subscriptions.Where(x => x.Name == "本地导入"));
+        Assert.Equal(string.Empty, imported.Url);
+        Assert.True(File.Exists(Path.Combine(
+            _directory,
+            "subscriptions",
+            $"{MihomoConfigBuilder.NormalizeName("本地导入")}.yaml")));
+    }
+
+    [Fact]
+    public async Task 导出和导入设置作为草稿恢复()
+    {
+        await _viewModel.InitializeAsync();
+        var exportPath = Path.Combine(_directory, "export.json");
+        await _viewModel.ExportSettingsToFileAsync(exportPath);
+
+        _viewModel.Settings.MixedPortText = "9999";
+        await _viewModel.ImportSettingsFromFileAsync(exportPath);
+
+        Assert.Equal("7890", _viewModel.Settings.MixedPortText);
+        Assert.True(_viewModel.HasUnsavedChanges);
+    }
+
     public void Dispose()
     {
         _viewModel.Dispose();

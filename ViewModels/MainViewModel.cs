@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Text;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Wihomo.Models;
@@ -2157,6 +2158,88 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ReportError(Exception ex)
     {
         Message = UiErrorFormatter.Describe(ex);
+    }
+
+    public async Task ExportSettingsToFileAsync(string path)
+    {
+        var json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
+        await File.WriteAllTextAsync(path, json, new UTF8Encoding(false));
+        Message = $"已导出设置: {Path.GetFileName(path)}";
+    }
+
+    public async Task ImportSettingsFromFileAsync(string path)
+    {
+        var json = await File.ReadAllTextAsync(path);
+        var imported = JsonSerializer.Deserialize<AppSettings>(json)
+            ?? throw new InvalidOperationException("设置文件不是有效的 JSON。");
+
+        imported.Core ??= new CoreRuntimeSettings();
+        imported.Dns ??= new DnsSettings();
+        imported.GeoxUrls ??= new GeoxUrlSettings();
+        imported.ProxyTest ??= new ProxyTestSettings();
+        imported.Subscriptions ??= [];
+
+        Settings.LoadFrom(imported);
+        Settings.MarkDirty();
+        Message = "已导入设置，请检查后点击保存。订阅列表不会随设置文件导入。";
+    }
+
+    public async Task ImportSubscriptionFileAsync(string path)
+    {
+        var text = await File.ReadAllTextAsync(path);
+        var trimmed = text.Trim();
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            Subscriptions.EditUrl = trimmed;
+            if (string.IsNullOrWhiteSpace(Subscriptions.EditName))
+            {
+                Subscriptions.EditName = uri.Host;
+            }
+
+            Message = "已从文件读取订阅地址，请确认名称后点击新增/更新。";
+            return;
+        }
+
+        var converted = _formatConverter.Convert(trimmed);
+        if (converted.Format == SubscriptionFormat.Unknown)
+        {
+            throw new InvalidOperationException("文件内容不是有效的 YAML 或代理 URI 订阅。");
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path).Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new InvalidOperationException("无法从文件名生成订阅名称。");
+        }
+
+        var normalized = MihomoConfigBuilder.NormalizeName(name);
+        if (_settings.Subscriptions.Any(x =>
+                string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(MihomoConfigBuilder.NormalizeName(x.Name), normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("已存在同名订阅或映射到同一文件名的订阅。");
+        }
+
+        await WithSubscriptionGateAsync(async () =>
+        {
+            var destination = GetSubscriptionFilePath(name);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await File.WriteAllTextAsync(destination, converted.Content, new UTF8Encoding(false));
+
+            _settings.Subscriptions.Add(new SubscriptionItem
+            {
+                Name = name,
+                Url = string.Empty,
+                IntervalSeconds = 3600,
+                Enabled = false,
+            });
+            await PersistSettingsAsync(_settings);
+            Subscriptions.Load(_settings);
+            Subscriptions.SelectedSubscription = Subscriptions.FindByName(name);
+            Message = $"已导入本地订阅: {name}。激活后生效。";
+        });
     }
 
     // ---------------------------------------------------------------- 退出

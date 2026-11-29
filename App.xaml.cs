@@ -16,6 +16,8 @@ public partial class App : Application
     private CancellationTokenSource? _activationCancellation;
     private MainWindow? _mainWindow;
 
+    public static Window? CurrentWindow { get; private set; }
+
     public App()
     {
         InitializeComponent();
@@ -44,12 +46,14 @@ public partial class App : Application
         _ = Task.Run(() => ListenForActivationAsync(_activationCancellation.Token));
 
         _mainWindow = new MainWindow();
+        CurrentWindow = _mainWindow;
         _mainWindow.Closed += MainWindow_Closed;
         _mainWindow.Activate();
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        CurrentWindow = null;
         _activationCancellation?.Cancel();
         _activationCancellation?.Dispose();
         _activationCancellation = null;
