@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _systemProxyEngaged;
     private bool _isSwitchingProxy;
     private bool _isTestingDelays;
+    private CancellationTokenSource? _delayTestCancellation;
     private bool _initialized;
     private bool _suppressPreferenceAutoSave;
 
@@ -67,6 +68,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasUnsavedChanges;
     [ObservableProperty] private bool _isSaving;
     [ObservableProperty] private string _currentMode = "rule";
+    [ObservableProperty] private string _coreUptimeText = "运行时长: -";
+
+    private DateTimeOffset? _coreStartedAt;
+    private Timer? _uptimeTimer;
 
     public bool CanSave => HasUnsavedChanges && !IsSaving;
 
@@ -314,6 +319,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         StopFallbackPolling();
         _telemetry.Stop();
+        StopUptimeTimer();
 
         // 只撤销本实例自己打开的系统代理：并行实例运行时旧版可能正接管着系统代理，
         // 若仅凭设置里的 EnableSystemProxy 就关闭，会直接掐断用户正在使用的旧版。
@@ -354,6 +360,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         StopFallbackPolling();
         _telemetry.Stop();
+        StopUptimeTimer();
 
         if (_systemProxyEngaged)
         {
@@ -431,6 +438,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Telemetry.IsCoreRunning = true;
         Telemetry.VersionText = $"内核版本: {version}";
         SetStatus("运行中");
+        StartUptimeTimer();
 
         if (_settings.GeoAutoUpdate)
         {
@@ -555,6 +563,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void SetStatus(string state)
     {
         CoreStatusText = $"内核状态: {state}";
+    }
+
+    private void StartUptimeTimer()
+    {
+        _coreStartedAt = DateTimeOffset.UtcNow;
+        UpdateUptimeText();
+        _uptimeTimer?.Dispose();
+        _uptimeTimer = new Timer(
+            _ => _dispatcher.Post(UpdateUptimeText),
+            null,
+            TimeSpan.Zero,
+            TimeSpan.FromSeconds(1));
+    }
+
+    private void StopUptimeTimer()
+    {
+        _uptimeTimer?.Dispose();
+        _uptimeTimer = null;
+        _coreStartedAt = null;
+        CoreUptimeText = "运行时长: -";
+    }
+
+    private void UpdateUptimeText()
+    {
+        if (_coreStartedAt is not { } startedAt)
+        {
+            CoreUptimeText = "运行时长: -";
+            return;
+        }
+
+        var elapsed = DateTimeOffset.UtcNow - startedAt;
+        CoreUptimeText = elapsed.TotalDays >= 1
+            ? $"运行时长: {(int)elapsed.TotalDays}天 {elapsed:hh\\:mm\\:ss}"
+            : $"运行时长: {elapsed:hh\\:mm\\:ss}";
     }
 
     private void ConfigureApiClient()
@@ -1630,6 +1672,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task TestAllDelaysAsync() => RunSafelyAsync(TestAllDelaysAsyncInternal);
 
+    [RelayCommand]
+    private void CancelTestAllDelays()
+    {
+        _delayTestCancellation?.Cancel();
+        Message = "正在取消测速…";
+    }
+
     private async Task TestAllDelaysAsyncInternal()
     {
         if (_isTestingDelays)
@@ -1638,12 +1687,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _isTestingDelays = true;
+        using var cancellation = new CancellationTokenSource();
+        _delayTestCancellation = cancellation;
         try
         {
             EnsureCoreRunning();
             var (url, timeout) = ReadDelayTestArguments();
             ConfigureApiClient();
-            var proxyNames = await _apiClient.GetTestableProxyNamesAsync();
+            var proxyNames = await _apiClient.GetTestableProxyNamesAsync(cancellation.Token);
             if (proxyNames.Count == 0)
             {
                 throw new InvalidOperationException("未找到可测速的代理节点。");
@@ -1659,14 +1710,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await Task.WhenAll(proxyNames.Select(async name =>
             {
                 int? delay = null;
-                await concurrency.WaitAsync();
                 try
                 {
-                    delay = await _apiClient.TestProxyDelayAsync(name, url, timeout);
+                    await concurrency.WaitAsync(cancellation.Token);
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                catch (OperationCanceledException)
                 {
-                    delay = null;
+                    return;
+                }
+
+                try
+                {
+                    delay = await _apiClient.TestProxyDelayAsync(name, url, timeout, cancellation.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
                 }
                 catch (Exception)
                 {
@@ -1695,12 +1754,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 });
             }));
 
+            if (cancellation.IsCancellationRequested)
+            {
+                ProxyGroups.AllDelayStatusText = "测速已取消";
+                Message = "测速已取消。";
+                return;
+            }
+
             ProxyGroups.RefreshDelays(NameOfDelay);
             ProxyGroups.AllDelayStatusText = $"测速完成: {usable}/{total} 个节点可用";
             Message = $"全部节点测速完成: {usable}/{total} 个节点可用。";
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            ProxyGroups.AllDelayStatusText = "测速已取消";
+            Message = "测速已取消。";
+        }
         finally
         {
+            _delayTestCancellation = null;
             _isTestingDelays = false;
             ProxyGroups.IsTestingAllDelays = false;
             if (ProxyGroups.AllDelayStatusText.StartsWith("正在测试", StringComparison.Ordinal))
@@ -2092,6 +2164,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>真正退出时的清理：停推送、停内核、按需关闭系统代理。</summary>
     public void PrepareForExit()
     {
+        _delayTestCancellation?.Cancel();
+        StopUptimeTimer();
         StopFallbackPolling();
         _telemetry.Stop();
 
@@ -2116,6 +2190,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _delayTestCancellation?.Cancel();
+        StopUptimeTimer();
         _preferenceSaveCancellation?.Cancel();
         _preferenceSaveCancellation?.Dispose();
         _subscriptionUpdateCancellation?.Cancel();

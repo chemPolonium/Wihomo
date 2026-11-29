@@ -98,7 +98,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         var active = Items.FirstOrDefault(x => x.Item.Enabled);
         ActiveSubscriptionSummary = active is null
             ? "未激活订阅"
-            : $"{active.Name} · 已用 {active.Used} / {active.Total} · 到期 {active.Expires}";
+            : $"{active.Name} · 已用 {active.Used} / {active.Total} · 到期 {active.Expires} · 更新 {active.Updated}";
         OnPropertyChanged(nameof(ActiveSubscriptionSummary));
     }
 

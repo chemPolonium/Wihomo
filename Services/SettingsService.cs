@@ -30,14 +30,37 @@ public sealed class SettingsService
 
     public async Task<AppSettings> LoadAsync()
     {
-        if (!File.Exists(_settingsPath))
+        var settings = await TryLoadAsync(_settingsPath);
+        if (settings is not null)
         {
-            return AppInstance.CreateDefaultSettings();
+            return settings;
         }
 
-        await using var stream = File.OpenRead(_settingsPath);
-        var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions);
-        return settings ?? new AppSettings();
+        // 主文件损坏或丢失时回退到上一次保存的备份。
+        var backup = await TryLoadAsync($"{_settingsPath}.bak");
+        return backup ?? AppInstance.CreateDefaultSettings();
+    }
+
+    private static async Task<AppSettings?> TryLoadAsync(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            await using var stream = File.OpenRead(path);
+            return await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task SaveAsync(AppSettings settings)
@@ -67,6 +90,18 @@ public sealed class SettingsService
 
             if (File.Exists(_settingsPath))
             {
+                // 保留上一版，主文件损坏时 LoadAsync 可以回退。
+                try
+                {
+                    File.Copy(_settingsPath, $"{_settingsPath}.bak", overwrite: true);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+
                 File.Replace(tempPath, _settingsPath, destinationBackupFileName: null);
             }
             else

@@ -71,6 +71,22 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
+    [Fact]
+    public async Task LoadAsync_主文件损坏时回退到备份()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        var service = new SettingsService(path);
+        await service.SaveAsync(new AppSettings { RuleOverrides = "old" });
+        await service.SaveAsync(new AppSettings { RuleOverrides = "new" });
+
+        await File.WriteAllTextAsync(path, "{ invalid json");
+
+        var settings = await service.LoadAsync();
+
+        Assert.Equal("old", settings.RuleOverrides);
+    }
+
     public void Dispose()
     {
         try

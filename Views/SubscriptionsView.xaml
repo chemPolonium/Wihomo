@@ -118,6 +118,9 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
+                        Content="从剪贴板导入"
+                        Click="ImportFromClipboard_Click" />
+                    <Button
                         Content="新增/更新"
                         Command="{x:Bind ViewModel.AddOrUpdateSubscriptionCommand}" />
                     <Button

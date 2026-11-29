@@ -42,6 +42,11 @@
                     Label="测试全部"
                     Command="{x:Bind ViewModel.TestAllDelaysCommand}"
                     IsEnabled="{x:Bind ViewModel.CanTestAllDelays, Mode=OneWay}" />
+                <AppBarButton
+                    Icon="Cancel"
+                    Label="停止测速"
+                    Command="{x:Bind ViewModel.CancelTestAllDelaysCommand}"
+                    Visibility="{x:Bind ViewModel.ProxyGroups.IsTestingAllDelays, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                 <AppBarSeparator />
                 <AppBarButton
                     Icon="Setting"

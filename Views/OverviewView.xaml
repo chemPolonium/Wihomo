@@ -36,6 +36,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <TextBlock Text="{x:Bind ViewModel.Telemetry.VersionText, Mode=OneWay}" />
@@ -46,6 +47,7 @@
                     <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.Telemetry.UploadRateText, Mode=OneWay}" />
                     <TextBlock Grid.Row="3" Text="{x:Bind ViewModel.Telemetry.SystemProxyStatusText, Mode=OneWay}" />
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind AppVersionText}" />
+                    <TextBlock Grid.Row="4" Text="{x:Bind ViewModel.CoreUptimeText, Mode=OneWay}" />
                 </Grid>
             </Expander>
             <Expander
