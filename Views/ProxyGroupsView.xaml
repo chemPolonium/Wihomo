@@ -47,6 +47,10 @@
                     Label="停止测速"
                     Command="{x:Bind ViewModel.CancelTestAllDelaysCommand}"
                     Visibility="{x:Bind ViewModel.ProxyGroups.IsTestingAllDelays, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                <AppBarButton
+                    Icon="Delete"
+                    Label="清除结果"
+                    Command="{x:Bind ViewModel.ClearDelayResultsCommand}" />
                 <AppBarSeparator />
                 <AppBarButton
                     Icon="Setting"

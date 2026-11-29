@@ -29,6 +29,16 @@ public sealed partial class ConnectionRowViewModel : ObservableObject
 
     public string Process { get; set; } = "-";
 
+    public string ProcessPath { get; set; } = "-";
+
+    public string Inbound { get; set; } = "-";
+
+    public string SniffHost { get; set; } = "-";
+
+    public string SourceAsn { get; set; } = "-";
+
+    public string DestinationAsn { get; set; } = "-";
+
     public string StartText { get; set; } = "-";
 
     internal long UploadBytes { get; set; }
@@ -55,6 +65,11 @@ public sealed partial class ConnectionRowViewModel : ObservableObject
             网络: {Network}
             域名: {Host}
             进程: {Process}
+            进程路径: {ProcessPath}
+            入站: {Inbound}
+            嗅探域名: {SniffHost}
+            源 ASN: {SourceAsn}
+            目标 ASN: {DestinationAsn}
             开始时间: {StartText}
             累计上传: {SettingsParsing.FormatBytes(UploadBytes)}
             累计下载: {SettingsParsing.FormatBytes(DownloadBytes)}
@@ -175,6 +190,16 @@ public sealed partial class TelemetryViewModel : ObservableObject
                     : connection.Metadata.Host);
                 row.Chains = connection.Chains.Length == 0 ? "-" : string.Join(" → ", connection.Chains);
                 row.Process = Dash(connection.Metadata.Process);
+                row.ProcessPath = Dash(connection.Metadata.ProcessPath);
+                var inboundEndpoint = FormatEndpoint(connection.Metadata.InboundIp, connection.Metadata.InboundPort);
+                row.Inbound = string.IsNullOrWhiteSpace(connection.Metadata.InboundName)
+                    ? Dash(inboundEndpoint)
+                    : string.IsNullOrWhiteSpace(inboundEndpoint)
+                        ? connection.Metadata.InboundName
+                        : $"{connection.Metadata.InboundName} ({inboundEndpoint})";
+                row.SniffHost = Dash(connection.Metadata.SniffHost);
+                row.SourceAsn = Dash(connection.Metadata.SourceIpAsn);
+                row.DestinationAsn = Dash(connection.Metadata.DestinationIpAsn);
                 row.StartText = connection.Start == default
                     ? "-"
                     : connection.Start.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");

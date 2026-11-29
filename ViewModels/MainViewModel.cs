@@ -1700,6 +1700,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Message = "正在取消测速…";
     }
 
+    [RelayCommand]
+    private Task ClearDelayResultsAsync() => RunSafelyAsync(ClearDelayResultsAsyncInternal);
+
+    private async Task ClearDelayResultsAsyncInternal()
+    {
+        _delayTestCancellation?.Cancel();
+        _delayResults.Clear();
+        ProxyGroups.RefreshDelays(NameOfDelay);
+        await PersistDelayResultsAsync();
+        Message = "已清除测速结果。";
+    }
+
     private async Task TestAllDelaysAsyncInternal()
     {
         if (_isTestingDelays)

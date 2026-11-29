@@ -23,6 +23,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <SelectorBar
@@ -36,7 +37,7 @@
             <TextBox
                 x:Name="RulesSearchBox"
                 Grid.Column="1"
-                Width="240"
+                Width="180"
                 HorizontalAlignment="Left"
                 PlaceholderText="搜索规则"
                 Text="{x:Bind ViewModel.Rules.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -47,6 +48,13 @@
                 VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.RefreshRulesCommand}"
                 Content="刷新" />
+
+            <Button
+                x:Name="MatchRulesButton"
+                Grid.Column="3"
+                VerticalAlignment="Center"
+                Click="RuleMatch_Click"
+                Content="匹配测试" />
         </Grid>
 
         <Grid Grid.Row="2">
@@ -104,5 +112,28 @@
                     TextWrapping="NoWrap" />
             </Grid>
         </Grid>
+
+        <ContentDialog
+            x:Name="RuleMatchDialog"
+            Grid.RowSpan="3"
+            CloseButtonText="关闭"
+            DefaultButton="Primary"
+            PrimaryButtonClick="RuleMatchDialog_PrimaryButtonClick"
+            PrimaryButtonText="测试"
+            Title="规则匹配测试">
+            <StackPanel Spacing="12">
+                <TextBox
+                    x:Name="RuleTargetBox"
+                    Header="域名或 IP" />
+                <TextBox
+                    x:Name="RulePortBox"
+                    Header="端口（可选）"
+                    InputScope="Number" />
+                <TextBlock
+                    x:Name="RuleResultText"
+                    IsTextSelectionEnabled="True"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </ContentDialog>
     </Grid>
 </UserControl>
