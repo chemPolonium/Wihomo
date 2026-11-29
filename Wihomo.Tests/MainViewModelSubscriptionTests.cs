@@ -224,6 +224,20 @@ public class MainViewModelSubscriptionTests : IDisposable
         Assert.False(MainViewModel.IsSubscriptionDue(subscription, now));
     }
 
+    [Fact]
+    public async Task 订阅URL只接受HTTP和HTTPS()
+    {
+        await _viewModel.InitializeAsync();
+        _viewModel.Subscriptions.EditName = "本地文件";
+        _viewModel.Subscriptions.EditUrl = "file:///C:/sub.yaml";
+        _viewModel.Subscriptions.EditIntervalText = "3600";
+
+        await _viewModel.AddOrUpdateSubscriptionCommand.ExecuteAsync(null);
+
+        Assert.Contains("订阅 URL 无效", _viewModel.Message);
+        Assert.Equal(2, _viewModel.Subscriptions.Items.Count);
+    }
+
     public void Dispose()
     {
         _viewModel.Dispose();

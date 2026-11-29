@@ -359,9 +359,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (_settings.Core.EnableSystemProxy)
         {
-            _systemProxyService.Enable("127.0.0.1", _settings.Core.MixedPort, _settings.Core.BypassLocalNetworks);
-            _systemProxyEngaged = true;
-            Logs.Append($"系统代理已启用: 127.0.0.1:{_settings.Core.MixedPort}");
+            try
+            {
+                _systemProxyService.Enable("127.0.0.1", _settings.Core.MixedPort, _settings.Core.BypassLocalNetworks);
+                _systemProxyEngaged = true;
+                Logs.Append($"系统代理已启用: 127.0.0.1:{_settings.Core.MixedPort}");
+            }
+            catch (Exception ex)
+            {
+                Logs.Append($"启用系统代理失败: {ex.Message}");
+            }
         }
 
         Telemetry.ResetRates();
@@ -1048,10 +1055,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             throw new InvalidOperationException("订阅名称不能为空。");
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        var normalizedName = MihomoConfigBuilder.NormalizeName(name);
+        if (_settings.Subscriptions.Any(x =>
+                !string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(MihomoConfigBuilder.NormalizeName(x.Name), normalizedName, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("订阅 URL 无效。");
+            throw new InvalidOperationException("该订阅名称会与已有订阅映射到同一个文件名，请换一个名称。");
         }
+
+        url = SettingsParsing.ParseAbsoluteUrl(url, "订阅 URL");
 
         var existing = _settings.Subscriptions.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
         var previous = CloneSettings();
@@ -1182,7 +1194,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await _subscriptionUpdateGate.WaitAsync();
         try
         {
-            await action();
+            await _saveGate.WaitAsync();
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                _saveGate.Release();
+            }
         }
         finally
         {
@@ -1251,25 +1271,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         await TryWithSubscriptionGateAsync(async () =>
         {
-            foreach (var subscription in due)
+            if (!await _saveGate.WaitAsync(0))
             {
-                if (cancellationToken.IsCancellationRequested || IsSaving)
-                {
-                    break;
-                }
+                return;
+            }
 
-                try
+            try
+            {
+                foreach (var subscription in due)
                 {
-                    await UpdateSubscriptionAsync(subscription, "已自动更新");
+                    if (cancellationToken.IsCancellationRequested || IsSaving)
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        await UpdateSubscriptionAsync(subscription, "已自动更新");
+                    }
+                    catch (Exception ex)
+                    {
+                        subscription.LastAttemptAt = DateTimeOffset.UtcNow;
+                        subscription.LastUpdateError = SanitizeError(ex, subscription.Url);
+                        Subscriptions.RefreshCells();
+                        Logs.Append($"{subscription.Name} 自动更新失败: {subscription.LastUpdateError}");
+                        await PersistSettingsAsync(_settings);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    subscription.LastAttemptAt = DateTimeOffset.UtcNow;
-                    subscription.LastUpdateError = SanitizeError(ex, subscription.Url);
-                    Subscriptions.RefreshCells();
-                    Logs.Append($"{subscription.Name} 自动更新失败: {subscription.LastUpdateError}");
-                    await PersistSettingsAsync(_settings);
-                }
+            }
+            finally
+            {
+                _saveGate.Release();
             }
         });
     }

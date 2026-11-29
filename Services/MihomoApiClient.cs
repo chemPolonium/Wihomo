@@ -312,7 +312,7 @@ public sealed class MihomoApiClient : IDisposable
             UseProxy = false,
             Proxy = null
         };
-        using var client = new HttpClient(handler);
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         using var response = await client.GetAsync(url, cancellationToken);
         response.EnsureSuccessStatusCode();
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
