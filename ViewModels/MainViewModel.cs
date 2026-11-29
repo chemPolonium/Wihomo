@@ -66,6 +66,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isCoreRunning;
     [ObservableProperty] private bool _hasUnsavedChanges;
     [ObservableProperty] private bool _isSaving;
+    [ObservableProperty] private string _currentMode = "rule";
 
     public bool CanSave => HasUnsavedChanges && !IsSaving;
 
@@ -175,6 +176,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SubscriptionUsage.EnsureSingleActive(settings);
         _settings = settings;
         Settings.LoadFrom(settings);
+        CurrentMode = settings.Mode;
         Subscriptions.Load(settings);
         Rules.SetSubscriptionRules(settings.SubscriptionRules);
         Telemetry.ShowCoreStopped();
@@ -218,6 +220,54 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         await StartInternalAsync(localProviders: null);
+    }
+
+    [RelayCommand]
+    private Task SetModeAsync(string? mode) => RunSafelyAsync(() => SetModeCoreAsync(mode));
+
+    private async Task SetModeCoreAsync(string? mode)
+    {
+        var normalized = MihomoConfigBuilder.NormalizeMode(mode);
+        if (string.Equals(_settings.Mode, normalized, StringComparison.Ordinal)
+            && string.Equals(CurrentMode, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_processManager.IsRunning)
+            {
+                ConfigureApiClient();
+                await _apiClient.SetModeAsync(normalized);
+            }
+
+            var previousMode = _settings.Mode;
+            _settings.Mode = normalized;
+            try
+            {
+                await PersistSettingsAsync(_settings);
+            }
+            catch
+            {
+                _settings.Mode = previousMode;
+                throw;
+            }
+
+            Settings.SetModeFromRuntime(normalized);
+            CurrentMode = normalized;
+            Message = normalized switch
+            {
+                "global" => "已切换到全局模式。",
+                "direct" => "已切换到直连模式。",
+                _ => "已切换到规则模式。",
+            };
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
     [RelayCommand]
@@ -581,6 +631,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await PersistSettingsAsync(candidate);
 
             Subscriptions.Load(_settings);
+            CurrentMode = candidate.Mode;
             if (startupBlocked)
             {
                 Settings.StartWithWindows = false;
@@ -630,6 +681,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _preferenceSaveCancellation?.Cancel();
         Settings.LoadFrom(_settings);
+        CurrentMode = _settings.Mode;
         Message = "已撤销未保存的修改。";
     }
 
@@ -1643,6 +1695,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 });
             }));
 
+            ProxyGroups.RefreshDelays(NameOfDelay);
             ProxyGroups.AllDelayStatusText = $"测速完成: {usable}/{total} 个节点可用";
             Message = $"全部节点测速完成: {usable}/{total} 个节点可用。";
         }

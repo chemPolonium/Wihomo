@@ -14,6 +14,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -66,14 +67,28 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="2" ColumnSpacing="16">
+        <StackPanel
+            Grid.Row="2"
+            Orientation="Horizontal"
+            Spacing="12">
+            <TextBox
+                Width="320"
+                PlaceholderText="搜索代理组或节点"
+                Text="{x:Bind ViewModel.ProxyGroups.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <CheckBox
+                VerticalAlignment="Center"
+                Content="按延迟排序"
+                IsChecked="{x:Bind ViewModel.ProxyGroups.SortByDelay, Mode=TwoWay}" />
+        </StackPanel>
+
+        <Grid Grid.Row="3" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*" />
                 <ColumnDefinition Width="2*" />
             </Grid.ColumnDefinitions>
 
             <ListView
-                ItemsSource="{x:Bind ViewModel.ProxyGroups.Groups}"
+                ItemsSource="{x:Bind ViewModel.ProxyGroups.VisibleGroups}"
                 SelectedItem="{x:Bind ViewModel.ProxyGroups.SelectedGroup, Mode=TwoWay}">
                 <ListView.Header>
                     <TextBlock
@@ -109,7 +124,7 @@
                     Grid.Row="1"
                     IsItemClickEnabled="{x:Bind ViewModel.CanSelectProxyMembers, Mode=OneWay}"
                     ItemClick="MemberList_ItemClick"
-                    ItemsSource="{x:Bind ViewModel.ProxyGroups.SelectedGroup.Members, Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.ProxyGroups.VisibleMembers, Mode=OneWay}"
                     SelectedItem="{x:Bind ViewModel.ProxyGroups.SelectedMember, Mode=TwoWay}">
                     <ListView.Header>
                         <StackPanel Spacing="4">
@@ -146,7 +161,7 @@
         </Grid>
 
         <TextBlock
-            Grid.Row="2"
+            Grid.Row="3"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Text="暂无代理组"
@@ -154,7 +169,7 @@
 
         <ContentDialog
             x:Name="DelaySettingsDialog"
-            Grid.RowSpan="3"
+            Grid.RowSpan="4"
             Title="测速设置"
             CloseButtonText="关闭"
             DefaultButton="Close">

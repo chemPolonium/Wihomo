@@ -246,6 +246,15 @@ public sealed class MihomoApiClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task SetModeAsync(string mode, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PatchAsJsonAsync(
+            "configs",
+            new ModeRequest { Mode = mode },
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task CloseConnectionAsync(string connectionId, CancellationToken cancellationToken = default)
     {
         using var response = await _httpClient.DeleteAsync(
@@ -340,6 +349,12 @@ public sealed class MihomoApiClient : IDisposable
     {
         [JsonPropertyName("name")]
         public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class ModeRequest
+    {
+        [JsonPropertyName("mode")]
+        public string Mode { get; set; } = "rule";
     }
 
     private sealed class MihomoDelayResponse

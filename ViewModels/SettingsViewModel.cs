@@ -198,6 +198,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasConfigChanges));
     }
 
+    public void SetModeFromRuntime(string mode)
+    {
+        _isLoading = true;
+        try
+        {
+            SelectedMode = FindOption(ModeOptions, mode);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        _savedState[nameof(SelectedMode)] = SelectedMode.Value;
+        IsDirty = HasPreferenceChanges || HasConfigChanges;
+        OnPropertyChanged(nameof(HasPreferenceChanges));
+        OnPropertyChanged(nameof(HasConfigChanges));
+    }
+
     /// <summary>
     /// 校验并写回设置对象。只校验本次真正修改过的字段：未修改的配置即使历史上不合法，
     /// 也不应阻塞其它设置保存。未在界面暴露的字段原样保留。

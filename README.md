@@ -111,6 +111,10 @@ Get-AppxPackage chemPolonium.Wihomo | Remove-AppxPackage
 └── assets/                  # 内置 mihomo 内核与 Geo 数据文件
 ```
 
+## 改进计划
+
+见 [docs/IMPROVEMENT_PLAN.md](docs/IMPROVEMENT_PLAN.md)。
+
 ## 许可证
 
 [GNU GPLv3](LICENSE)

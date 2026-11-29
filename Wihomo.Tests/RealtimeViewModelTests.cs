@@ -276,6 +276,62 @@ public class ProxyGroupsViewModelTests
         Assert.True(vm.CanSelectMembers);
     }
 
+    [Fact]
+    public void 搜索同时过滤代理组和成员()
+    {
+        var vm = new ProxyGroupsViewModel();
+        vm.Replace(
+            [
+                new ProxyGroupInfo { Name = "香港", Type = "select", Current = "HK-1", Options = ["HK-1", "JP-1"] },
+                new ProxyGroupInfo { Name = "日本", Type = "select", Current = "JP-1", Options = ["JP-1"] },
+            ],
+            _ => "未测试",
+            showCurrentInHeader: true);
+
+        vm.SearchText = "香港";
+        Assert.Single(vm.VisibleGroups);
+        Assert.Equal("香港", vm.VisibleGroups[0].Name);
+        Assert.Equal(2, vm.VisibleMembers.Count);
+
+        vm.SearchText = "日本";
+        Assert.Single(vm.VisibleGroups);
+        Assert.Single(vm.VisibleMembers);
+
+        vm.SearchText = "不存在";
+        Assert.Empty(vm.VisibleGroups);
+        Assert.Empty(vm.VisibleMembers);
+
+        vm.SearchText = string.Empty;
+        Assert.Equal(2, vm.VisibleGroups.Count);
+    }
+
+    [Fact]
+    public void 按延迟排序时失败节点排在最后()
+    {
+        var vm = new ProxyGroupsViewModel();
+        vm.Replace(
+            [
+                new ProxyGroupInfo
+                {
+                    Name = "测试组",
+                    Type = "select",
+                    Current = "slow",
+                    Options = ["slow", "fast", "failed"],
+                },
+            ],
+            name => name switch
+            {
+                "fast" => "10 ms",
+                "slow" => "200 ms",
+                _ => "失败",
+            },
+            showCurrentInHeader: true);
+
+        vm.SortByDelay = true;
+
+        Assert.Equal(["fast", "slow", "failed"], vm.VisibleMembers.Select(x => x.NodeName));
+    }
+
     private static ProxyGroupInfo Group(string name, string current = "", params string[] options) => new()
     {
         Name = name,

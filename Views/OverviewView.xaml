@@ -12,6 +12,15 @@
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{StaticResource TitleTextBlockStyle}"
                 Text="概览" />
+            <RadioButtons
+                x:Name="ModeSelector"
+                Header="运行模式"
+                MaxColumns="3"
+                SelectionChanged="ModeSelector_SelectionChanged">
+                <x:String>规则</x:String>
+                <x:String>全局</x:String>
+                <x:String>直连</x:String>
+            </RadioButtons>
             <Expander
                 Header="运行状态"
                 HorizontalAlignment="Stretch"
