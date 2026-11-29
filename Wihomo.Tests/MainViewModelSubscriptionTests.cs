@@ -251,7 +251,7 @@ public class MainViewModelSubscriptionTests : IDisposable
         await _viewModel.ImportSubscriptionFileAsync(source);
 
         var saved = ReadSettings();
-        var imported = Assert.Single(saved.Subscriptions.Where(x => x.Name == "本地导入"));
+        var imported = saved.Subscriptions.Single(x => x.Name == "本地导入");
         Assert.Equal(string.Empty, imported.Url);
         Assert.True(File.Exists(Path.Combine(
             _directory,
