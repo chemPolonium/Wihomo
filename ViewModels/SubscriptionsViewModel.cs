@@ -39,6 +39,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     [ObservableProperty] private string _editName = string.Empty;
     [ObservableProperty] private string _editUrl = string.Empty;
     [ObservableProperty] private string _editIntervalText = "3600";
+    [ObservableProperty] private bool _editSkipCertVerify;
 
     public ObservableCollection<SubscriptionRowViewModel> Items { get; } = [];
 
@@ -61,6 +62,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         {
             EditName = string.Empty;
             EditUrl = string.Empty;
+            EditSkipCertVerify = false;
         }
     }
 
@@ -135,5 +137,6 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         EditName = value.Item.Name;
         EditUrl = value.Item.Url;
         EditIntervalText = value.Item.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
+        EditSkipCertVerify = value.Item.SkipCertVerify;
     }
 }

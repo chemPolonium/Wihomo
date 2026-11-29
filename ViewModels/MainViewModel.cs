@@ -904,7 +904,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || previous.GeoUpdateIntervalHours != next.GeoUpdateIntervalHours
             || !string.Equals(previous.Mode, next.Mode, StringComparison.Ordinal)
             || previous.AllowLan != next.AllowLan
-            || previous.SkipCertVerify != next.SkipCertVerify
             || !string.Equals(previous.RuleOverrides, next.RuleOverrides, StringComparison.Ordinal)
             || !previous.SubscriptionRules.SequenceEqual(next.SubscriptionRules, StringComparer.Ordinal);
     }
@@ -1081,7 +1080,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CloseToTray = _settings.CloseToTray,
             Mode = _settings.Mode,
             AllowLan = _settings.AllowLan,
-            SkipCertVerify = _settings.SkipCertVerify,
             DelayResults = new Dictionary<string, string>(_settings.DelayResults, StringComparer.Ordinal),
             GeoDataMode = _settings.GeoDataMode,
             GeoAutoUpdate = _settings.GeoAutoUpdate,
@@ -1116,6 +1114,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LastUpdatedAt = item.LastUpdatedAt,
         LastAttemptAt = item.LastAttemptAt,
         LastUpdateError = item.LastUpdateError,
+        SkipCertVerify = item.SkipCertVerify,
     };
 
     private static GeoxUrlSettings CloneGeoxUrls(GeoxUrlSettings geox) => new()
@@ -1258,6 +1257,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Url = url,
                 IntervalSeconds = interval,
                 Enabled = false,
+                SkipCertVerify = Subscriptions.EditSkipCertVerify,
             });
             isActive = false;
             Message = "已新增订阅。";
@@ -1266,6 +1266,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             existing.Url = url;
             existing.IntervalSeconds = interval;
+            existing.SkipCertVerify = Subscriptions.EditSkipCertVerify;
             isActive = existing.Enabled;
             Message = "已更新订阅。";
         }

@@ -47,9 +47,6 @@
                         Content="允许局域网连接"
                         IsChecked="{x:Bind ViewModel.Settings.AllowLan, Mode=TwoWay}" />
                     <CheckBox
-                        Content="跳过节点 TLS 证书校验（不安全）"
-                        IsChecked="{x:Bind ViewModel.Settings.SkipCertVerify, Mode=TwoWay}" />
-                    <CheckBox
                         Content="启动内核时启用系统代理，停止内核时关闭"
                         IsChecked="{x:Bind ViewModel.Settings.EnableSystemProxy, Mode=TwoWay}" />
                     <CheckBox

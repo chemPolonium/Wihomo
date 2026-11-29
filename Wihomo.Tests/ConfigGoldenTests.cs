@@ -1,3 +1,4 @@
+using Wihomo.Models;
 using Wihomo.Services;
 using Wihomo.Tests.Golden;
 
@@ -104,7 +105,13 @@ public class SubscriptionConfigComposerGoldenTests
     public void Compose_开启跳过证书校验时覆盖代理节点()
     {
         var settings = Fixtures.ComposeBase();
-        settings.SkipCertVerify = true;
+        settings.Subscriptions.Add(new SubscriptionItem
+        {
+            Name = "测试订阅",
+            Enabled = true,
+            SkipCertVerify = true,
+        });
+        settings.ActiveSubscriptionName = "测试订阅";
 
         var result = new SubscriptionConfigComposer().Compose(Fixtures.SubscriptionYaml, settings);
 

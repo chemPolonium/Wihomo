@@ -47,7 +47,10 @@ public sealed class SubscriptionConfigComposer
     {
         var root = LoadRoot(subscriptionContent);
         ApplyYamlOverride(root, settings.RuleOverrides);
-        if (settings.SkipCertVerify)
+        var activeSubscription = settings.Subscriptions.FirstOrDefault(x =>
+            x.Enabled && string.Equals(x.Name, settings.ActiveSubscriptionName, StringComparison.OrdinalIgnoreCase))
+            ?? settings.Subscriptions.FirstOrDefault(x => x.Enabled);
+        if (activeSubscription?.SkipCertVerify == true)
         {
             SetSkipCertVerifyForAllProxies(root);
         }

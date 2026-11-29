@@ -116,6 +116,10 @@
                         Text="{x:Bind ViewModel.Subscriptions.EditUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </Grid>
 
+                <CheckBox
+                    Content="跳过该订阅的节点 TLS 证书校验（不安全）"
+                    IsChecked="{x:Bind ViewModel.Subscriptions.EditSkipCertVerify, Mode=TwoWay}" />
+
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <DropDownButton Content="导入">
                         <DropDownButton.Flyout>

@@ -422,6 +422,24 @@ public class SubscriptionsViewModelTests
     }
 
     [Fact]
+    public void 选中订阅会回填证书校验开关()
+    {
+        var settings = new AppSettings();
+        settings.Subscriptions.Add(new SubscriptionItem
+        {
+            Name = "机场A",
+            Url = "https://a/sub",
+            SkipCertVerify = true,
+        });
+
+        var vm = new SubscriptionsViewModel();
+        vm.Load(settings);
+        vm.SelectedSubscription = vm.Items[0];
+
+        Assert.True(vm.EditSkipCertVerify);
+    }
+
+    [Fact]
     public void 选中项被删除后不会越界()
     {
         var settings = new AppSettings();

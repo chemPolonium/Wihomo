@@ -70,7 +70,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _closeToTray = true;
     [ObservableProperty] private LabeledOption _selectedMode;
     [ObservableProperty] private bool _allowLan;
-    [ObservableProperty] private bool _skipCertVerify;
     [ObservableProperty] private bool _enableDns;
     [ObservableProperty] private string _dnsListen = string.Empty;
     [ObservableProperty] private LabeledOption _selectedDnsEnhancedMode;
@@ -139,7 +138,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             CloseToTray = settings.CloseToTray;
             SelectedMode = FindOption(ModeOptions, settings.Mode);
             AllowLan = settings.AllowLan;
-            SkipCertVerify = settings.SkipCertVerify;
 
             EnableDns = settings.Dns.Enable;
             DnsListen = settings.Dns.Listen;
@@ -272,7 +270,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         settings.CloseToTray = CloseToTray;
         settings.Mode = SelectedMode.Value;
         settings.AllowLan = AllowLan;
-        settings.SkipCertVerify = SkipCertVerify;
         settings.GeoAutoUpdate = GeoAutoUpdate;
         settings.GeoUpdateIntervalHours = geoUpdateInterval;
         settings.GeoDataMode = SelectedGeoDataMode.Value == "dat";
@@ -354,7 +351,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(CloseToTray) => BoolValue(CloseToTray),
         nameof(SelectedMode) => SelectedMode.Value,
         nameof(AllowLan) => BoolValue(AllowLan),
-        nameof(SkipCertVerify) => BoolValue(SkipCertVerify),
         nameof(EnableDns) => BoolValue(EnableDns),
         nameof(DnsListen) => DnsListen,
         nameof(SelectedDnsEnhancedMode) => SelectedDnsEnhancedMode.Value,
@@ -379,7 +375,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(CorePath), nameof(CoreWorkDir), nameof(ControllerHost), nameof(ControllerPortText),
         nameof(MixedPortText), nameof(SocksPortText), nameof(HttpPortText), nameof(Secret),
         nameof(StatsRefreshText), nameof(EnableSystemProxy), nameof(BypassLocalNetworks),
-        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(CloseToTray), nameof(SelectedMode), nameof(AllowLan), nameof(SkipCertVerify), nameof(EnableDns), nameof(DnsListen),
+        nameof(StartCoreOnProgramStart), nameof(StartWithWindows), nameof(CloseToTray), nameof(SelectedMode), nameof(AllowLan), nameof(EnableDns), nameof(DnsListen),
         nameof(SelectedDnsEnhancedMode), nameof(DefaultNameserverText), nameof(NameserverText),
         nameof(FallbackText), nameof(GeoIpUrl), nameof(GeoSiteUrl), nameof(MmdbUrl), nameof(AsnUrl),
         nameof(SelectedGeoDataMode), nameof(GeoAutoUpdate), nameof(GeoUpdateIntervalText),

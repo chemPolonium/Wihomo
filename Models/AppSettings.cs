@@ -16,7 +16,6 @@ public sealed class AppSettings
     public bool CloseToTray { get; set; } = true;
     public string Mode { get; set; } = "rule";
     public bool AllowLan { get; set; }
-    public bool SkipCertVerify { get; set; }
     public Dictionary<string, string> DelayResults { get; set; } = new(StringComparer.Ordinal);
     public bool GeoDataMode { get; set; }
     public bool GeoAutoUpdate { get; set; } = true;

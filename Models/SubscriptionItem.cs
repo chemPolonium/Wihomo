@@ -6,6 +6,7 @@ public sealed class SubscriptionItem
     public string Url { get; set; } = string.Empty;
     public int IntervalSeconds { get; set; } = 3600;
     public bool Enabled { get; set; } = true;
+    public bool SkipCertVerify { get; set; }
     public long UploadBytes { get; set; }
     public long DownloadBytes { get; set; }
     public long TotalBytes { get; set; }
