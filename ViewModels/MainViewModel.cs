@@ -1240,7 +1240,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            _dispatcher.Post(() => _ = UpdateDueSubscriptionsAsync(cancellationToken));
+            _dispatcher.Post(() => _ = SafeUpdateDueSubscriptionsAsync(cancellationToken));
 
             try
             {
@@ -1250,6 +1250,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 return;
             }
+        }
+    }
+
+    private async Task SafeUpdateDueSubscriptionsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await UpdateDueSubscriptionsAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logs.Append($"订阅自动更新任务失败: {ex.Message}");
         }
     }
 
