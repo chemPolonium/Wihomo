@@ -37,6 +37,8 @@ public class TelemetryViewModelTests
         Assert.Equal("Tunnel", row.Type);
         Assert.Equal("节点-B", row.UsedProxy);
         Assert.Equal("MATCH", row.Rule);
+        Assert.Contains("www.example.com", row.GetDetails());
+        Assert.Contains("节点-B", row.GetDetails());
 
         vm.Update(Frame(Connection("a", download: 3000, upload: 500)));
 

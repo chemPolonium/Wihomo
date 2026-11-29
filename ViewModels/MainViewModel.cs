@@ -31,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly MihomoTelemetry _telemetry;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMihomoConfigValidator _configValidator;
+    private readonly UpdateCheckService _updateCheck = new();
     private readonly Dictionary<string, string> _delayResults = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly SemaphoreSlim _subscriptionUpdateGate = new(1, 1);
@@ -183,6 +184,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = settings;
         Settings.LoadFrom(settings);
         CurrentMode = settings.Mode;
+        _delayResults.Clear();
+        foreach (var (node, delay) in settings.DelayResults)
+        {
+            _delayResults[node] = delay;
+        }
         Subscriptions.Load(settings);
         Rules.SetSubscriptionRules(settings.SubscriptionRules);
         Telemetry.ShowCoreStopped();
@@ -469,7 +475,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         Telemetry.ResetRates();
-        _delayResults.Clear();
         _previousPoll = null;
         StartTelemetry();
         await RefreshProxyGroupsAsync();
@@ -1004,6 +1009,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = settings;
     }
 
+    private async Task PersistDelayResultsAsync()
+    {
+        await _saveGate.WaitAsync();
+        try
+        {
+            _settings.DelayResults = new Dictionary<string, string>(_delayResults, StringComparer.Ordinal);
+            await PersistSettingsAsync(_settings);
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+    }
+
     /// <summary>写配置并应用到内核；订阅与设置页共用同一条路径。</summary>
     private async Task<string> ApplyCurrentConfigurationAsync(
         AppSettings previous,
@@ -1038,6 +1057,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CloseToTray = _settings.CloseToTray,
             Mode = _settings.Mode,
             AllowLan = _settings.AllowLan,
+            DelayResults = new Dictionary<string, string>(_settings.DelayResults, StringComparer.Ordinal),
             GeoDataMode = _settings.GeoDataMode,
             GeoAutoUpdate = _settings.GeoAutoUpdate,
             GeoUpdateIntervalHours = _settings.GeoUpdateIntervalHours,
@@ -1765,6 +1785,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ProxyGroups.RefreshDelays(NameOfDelay);
             ProxyGroups.AllDelayStatusText = $"测速完成: {usable}/{total} 个节点可用";
             Message = $"全部节点测速完成: {usable}/{total} 个节点可用。";
+            await PersistDelayResultsAsync();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -2020,6 +2041,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void ApplyDefaults(AppSettings settings)
     {
+        settings.Core ??= new CoreRuntimeSettings();
+        settings.Dns ??= new DnsSettings();
         var appBaseDir = AppContext.BaseDirectory;
         var repoRoot = Directory.GetParent(appBaseDir)?.Parent?.Parent?.Parent?.FullName ?? appBaseDir;
         var bundledCorePath = Path.Combine(appBaseDir, "assets", "core", "mihomo-windows-amd64-v3.exe");
@@ -2070,6 +2093,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         settings.GeoxUrls ??= new GeoxUrlSettings();
+        settings.ProxyTest ??= new ProxyTestSettings();
+        settings.DelayResults ??= new Dictionary<string, string>(StringComparer.Ordinal);
         SettingsParsing.EnsureDefaultExternalResourceUrls(settings.GeoxUrls);
 
         if (settings.GeoUpdateIntervalHours <= 0)
@@ -2240,6 +2265,52 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Subscriptions.SelectedSubscription = Subscriptions.FindByName(name);
             Message = $"已导入本地订阅: {name}。激活后生效。";
         });
+    }
+
+    [RelayCommand]
+    private Task CheckUpdatesAsync() => RunSafelyAsync(CheckUpdatesAsyncInternal);
+
+    private async Task CheckUpdatesAsyncInternal()
+    {
+        var appTag = await _updateCheck.GetLatestTagAsync("chemPolonium/Wihomo");
+        var coreTag = await _updateCheck.GetLatestTagAsync("MetaCubeX/mihomo");
+        var messages = new List<string>();
+
+        if (TryParseVersion(appTag) is { } latestApp
+            && TryParseVersion(typeof(App).Assembly.GetName().Version?.ToString(3)) is { } currentApp
+            && latestApp > currentApp)
+        {
+            messages.Add($"程序 {appTag}");
+        }
+
+        var coreVersion = Telemetry.VersionText.Replace("内核版本:", string.Empty).Trim();
+        if (TryParseVersion(coreTag) is { } latestCore
+            && TryParseVersion(coreVersion) is { } currentCore
+            && latestCore > currentCore)
+        {
+            messages.Add($"内核 {coreTag}");
+        }
+
+        Message = messages.Count == 0
+            ? "当前程序与内核均为最新版本。"
+            : $"发现新版本: {string.Join("，", messages)}。请到 Releases 页面查看。";
+    }
+
+    private static Version? TryParseVersion(string? value)
+    {
+        var text = value?.Trim().TrimStart('v', 'V');
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var dash = text.IndexOfAny(['-', '+']);
+        if (dash >= 0)
+        {
+            text = text[..dash];
+        }
+
+        return Version.TryParse(text, out var version) ? version : null;
     }
 
     // ---------------------------------------------------------------- 退出

@@ -19,11 +19,47 @@ public sealed partial class ConnectionRowViewModel : ObservableObject
 
     public bool IsPlaceholder { get; init; }
 
+    public string Network { get; set; } = "-";
+
+    public string Host { get; set; } = "-";
+
+    public string Chains { get; set; } = "-";
+
+    public string RulePayload { get; set; } = "-";
+
+    public string Process { get; set; } = "-";
+
+    public string StartText { get; set; } = "-";
+
     internal long UploadBytes { get; set; }
 
     internal long DownloadBytes { get; set; }
 
     internal DateTimeOffset SampledAt { get; set; }
+
+    public string GetDetails()
+    {
+        if (IsPlaceholder)
+        {
+            return Source;
+        }
+
+        return $"""
+            来源: {Source}
+            目标: {Destination}
+            类型: {Type}
+            代理链: {Chains}
+            使用节点: {UsedProxy}
+            规则: {Rule}
+            规则参数: {RulePayload}
+            网络: {Network}
+            域名: {Host}
+            进程: {Process}
+            开始时间: {StartText}
+            累计上传: {SettingsParsing.FormatBytes(UploadBytes)}
+            累计下载: {SettingsParsing.FormatBytes(DownloadBytes)}
+            """;
+    }
 }
 
 /// <summary>
@@ -132,6 +168,16 @@ public sealed partial class TelemetryViewModel : ObservableObject
                     : connection.Metadata.Type);
                 row.UsedProxy = Dash(connection.UsedProxy);
                 row.Rule = Dash(connection.Rule);
+                row.RulePayload = Dash(connection.RulePayload);
+                row.Network = Dash(connection.Metadata.Network);
+                row.Host = Dash(string.IsNullOrWhiteSpace(connection.Metadata.Host)
+                    ? connection.Metadata.SniffHost
+                    : connection.Metadata.Host);
+                row.Chains = connection.Chains.Length == 0 ? "-" : string.Join(" → ", connection.Chains);
+                row.Process = Dash(connection.Metadata.Process);
+                row.StartText = connection.Start == default
+                    ? "-"
+                    : connection.Start.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
                 row.SampledAt = sampledAt;
                 row.Speed = $"↑ {SettingsParsing.FormatBytes(0)}/s ↓ {SettingsParsing.FormatBytes(0)}/s";
             }

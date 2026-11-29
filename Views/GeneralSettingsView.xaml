@@ -84,6 +84,9 @@
                     Content="导入设置"
                     Click="ImportSettings_Click" />
                 <Button
+                    Content="检查更新"
+                    Command="{x:Bind ViewModel.CheckUpdatesCommand}" />
+                <Button
                     Content="恢复默认设置"
                     Command="{x:Bind ViewModel.RestoreDefaultsCommand}" />
             </StackPanel>

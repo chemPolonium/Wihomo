@@ -24,9 +24,10 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
-                Width="320"
+                Width="240"
                 HorizontalAlignment="Left"
                 PlaceholderText="搜索连接"
                 Text="{x:Bind ViewModel.Telemetry.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -37,6 +38,11 @@
                 IsEnabled="{x:Bind ViewModel.Telemetry.HasSelectedConnection, Mode=OneWay}" />
             <Button
                 Grid.Column="2"
+                Content="详情"
+                IsEnabled="{x:Bind ViewModel.Telemetry.HasSelectedConnection, Mode=OneWay}"
+                Click="ConnectionDetails_Click" />
+            <Button
+                Grid.Column="3"
                 Command="{x:Bind ViewModel.CloseAllConnectionsCommand}"
                 Content="全部关闭"
                 IsEnabled="{x:Bind ViewModel.IsCoreRunning, Mode=OneWay}" />
@@ -105,5 +111,19 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+
+        <ContentDialog
+            x:Name="ConnectionDetailsDialog"
+            Grid.RowSpan="3"
+            CloseButtonText="关闭"
+            DefaultButton="Close"
+            Title="连接详情">
+            <ScrollViewer MaxHeight="420">
+                <TextBlock
+                    x:Name="ConnectionDetailsText"
+                    IsTextSelectionEnabled="True"
+                    TextWrapping="Wrap" />
+            </ScrollViewer>
+        </ContentDialog>
     </Grid>
 </UserControl>

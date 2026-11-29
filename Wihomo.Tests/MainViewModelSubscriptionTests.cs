@@ -122,14 +122,17 @@ public class MainViewModelSubscriptionTests : IDisposable
         Assert.NotSame(original.Subscriptions, clone.Subscriptions);
         Assert.NotSame(original.Subscriptions[0], clone.Subscriptions[0]);
         Assert.NotSame(original.SubscriptionRules, clone.SubscriptionRules);
+        Assert.NotSame(original.DelayResults, clone.DelayResults);
 
         clone.Dns.Nameserver.Add("9.9.9.9");
         clone.ProxyTest.Url = "https://changed.example";
         clone.Subscriptions[0].Name = "已修改";
         clone.SubscriptionRules.Add("MATCH,DIRECT");
+        clone.DelayResults["node"] = "10 ms";
 
         Assert.DoesNotContain("9.9.9.9", original.Dns.Nameserver);
         Assert.NotEqual("https://changed.example", original.ProxyTest.Url);
+        Assert.DoesNotContain("node", original.DelayResults);
         Assert.NotEqual("已修改", original.Subscriptions[0].Name);
         Assert.Empty(original.SubscriptionRules);
     }
