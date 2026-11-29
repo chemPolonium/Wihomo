@@ -50,6 +50,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _delayTestCancellation;
     private bool _initialized;
     private bool _suppressPreferenceAutoSave;
+    private bool _tlsCertificateWarningShown;
 
     public bool IsSystemProxyEngaged => _systemProxyEngaged;
 
@@ -130,7 +131,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Rules = new RulesViewModel();
         Logs = new LogsViewModel();
 
-        _processManager.OutputReceived += line => _dispatcher.Post(() => Logs.Append(line));
+        _processManager.OutputReceived += line => _dispatcher.Post(() => AppendCoreOutput(line));
         _processManager.Exited += exitCode => _dispatcher.Post(() => HandleUnexpectedCoreExit(exitCode));
         ProxyGroups.PropertyChanged += (_, e) =>
         {
@@ -146,7 +147,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         _telemetry.TrafficReceived += frame => _dispatcher.Post(() => Telemetry.Update(frame));
         _telemetry.ConnectionsReceived += frame => _dispatcher.Post(() => Telemetry.Update(frame));
-        _telemetry.LogReceived += (_, frame) => _dispatcher.Post(() => Logs.Append(frame.Payload));
+        _telemetry.LogReceived += (_, frame) => _dispatcher.Post(() => AppendCoreOutput(frame.Payload));
         _telemetry.StreamStateChanged += (_, _, _) => _dispatcher.Post(RefreshPushHealth);
         Settings.PropertyChanged += (_, e) =>
         {
@@ -571,8 +572,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CoreStatusText = $"内核状态: {state}";
     }
 
-    private void StartUptimeTimer()
+    private void AppendCoreOutput(string line)
     {
+        if (IsTlsCertificateError(line))
+        {
+            if (_tlsCertificateWarningShown)
+            {
+                return;
+            }
+
+            _tlsCertificateWarningShown = true;
+            Logs.Append(line);
+            Logs.Append("检测到节点 TLS 证书校验失败；后续同类错误不再重复显示。");
+            Message = "检测到节点 TLS 证书校验失败，可在通用设置中开启“跳过节点 TLS 证书校验”。";
+            return;
+        }
+
+        Logs.Append(line);
+    }
+
+    private static bool IsTlsCertificateError(string line) =>
+        line.Contains("x509", StringComparison.OrdinalIgnoreCase)
+        && line.Contains("failed to verify certificate", StringComparison.OrdinalIgnoreCase);
+
+    private void StartUptimeTimer()    {
         _coreStartedAt = DateTimeOffset.UtcNow;
         UpdateUptimeText();
         _uptimeTimer?.Dispose();
@@ -881,6 +904,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || previous.GeoUpdateIntervalHours != next.GeoUpdateIntervalHours
             || !string.Equals(previous.Mode, next.Mode, StringComparison.Ordinal)
             || previous.AllowLan != next.AllowLan
+            || previous.SkipCertVerify != next.SkipCertVerify
             || !string.Equals(previous.RuleOverrides, next.RuleOverrides, StringComparison.Ordinal)
             || !previous.SubscriptionRules.SequenceEqual(next.SubscriptionRules, StringComparer.Ordinal);
     }
@@ -1057,6 +1081,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CloseToTray = _settings.CloseToTray,
             Mode = _settings.Mode,
             AllowLan = _settings.AllowLan,
+            SkipCertVerify = _settings.SkipCertVerify,
             DelayResults = new Dictionary<string, string>(_settings.DelayResults, StringComparer.Ordinal),
             GeoDataMode = _settings.GeoDataMode,
             GeoAutoUpdate = _settings.GeoAutoUpdate,

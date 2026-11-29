@@ -99,4 +99,15 @@ public class SubscriptionConfigComposerGoldenTests
 
         Assert.DoesNotContain("listen:", result, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Compose_开启跳过证书校验时覆盖代理节点()
+    {
+        var settings = Fixtures.ComposeBase();
+        settings.SkipCertVerify = true;
+
+        var result = new SubscriptionConfigComposer().Compose(Fixtures.SubscriptionYaml, settings);
+
+        Assert.Contains("skip-cert-verify: true", result, StringComparison.Ordinal);
+    }
 }

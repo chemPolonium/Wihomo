@@ -47,6 +47,10 @@ public sealed class SubscriptionConfigComposer
     {
         var root = LoadRoot(subscriptionContent);
         ApplyYamlOverride(root, settings.RuleOverrides);
+        if (settings.SkipCertVerify)
+        {
+            SetSkipCertVerifyForAllProxies(root);
+        }
         var stream = new YamlStream(new YamlDocument(root));
 
         SetScalar(root, "mixed-port", Math.Max(settings.Core.MixedPort, 1).ToString());
@@ -253,8 +257,21 @@ public sealed class SubscriptionConfigComposer
         }
     }
 
-    private static string DecodeSubscriptionText(string content)
+    private static void SetSkipCertVerifyForAllProxies(YamlMappingNode root)
     {
+        if (!root.Children.TryGetValue(new YamlScalarNode("proxies"), out var proxiesNode)
+            || proxiesNode is not YamlSequenceNode proxies)
+        {
+            return;
+        }
+
+        foreach (var proxyNode in proxies.Children.OfType<YamlMappingNode>())
+        {
+            SetScalar(proxyNode, "skip-cert-verify", "true");
+        }
+    }
+
+    private static string DecodeSubscriptionText(string content)    {
         var normalized = content.Trim();
         if (!LooksLikeBase64(normalized))
         {
